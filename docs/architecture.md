@@ -590,7 +590,10 @@ These are pure helpers; the per-mode dispatch lives in `person.py`'s
 - `PersonModeCalendar` — resolves via `ctx.calendar_events()` +
   `resolve_calendar_presence()`. A failing `get_events` (any exception, not only
   `HomeAssistantError`: a platform bug must not abort the evaluation pass)
-  counts as no event, with one warning until it recovers.
+  counts as no event, with one warning until it recovers. Only the events
+  overlapping the day asked for are kept: pronote returns two weeks of lessons
+  whatever the window, and a `day_span` then ran to the last of them (the
+  children stayed away every evening after school, 2026-11-09 to 13).
 - `PersonModeScheduled` — `resolve_presence()`
 - `PersonModeForcePresent` / `PersonModeForceAbsent` — constant `True` / `False`
 

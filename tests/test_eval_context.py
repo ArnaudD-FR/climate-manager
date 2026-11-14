@@ -209,3 +209,140 @@ async def test_calendar_platform_bug_treated_as_no_event(hass, caplog):
         assert await ctx.calendar_events(CALENDAR_ENTITY) == []
 
     assert CALENDAR_ENTITY in ctx._warn_issued
+
+
+async def test_calendar_events_outside_the_day_dropped(hass):
+    """A platform returning every upcoming event (pronote) gives only the
+    events overlapping today: a day_span ran to the last of them, and the
+    children stayed away every evening after school (2026-11-09 to 13).
+    """
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    now = dt_util.now()
+    day = dt_util.start_of_local_day(now)
+
+    def event(start, end):
+        return {"start": start.isoformat(), "end": end.isoformat()}
+
+    overnight = event(day - timedelta(hours=1), day + timedelta(hours=1))
+    lesson = event(day + timedelta(hours=9), day + timedelta(hours=10))
+    all_day = {"start": day.date().isoformat(), "end": ""}
+    all_day["end"] = (day.date() + timedelta(days=1)).isoformat()
+    yesterday = event(day - timedelta(hours=3), day)
+    tomorrow = event(day + timedelta(days=1), day + timedelta(days=1, hours=1))
+    next_week = event(day + timedelta(days=7), day + timedelta(days=7, hours=8))
+
+    async def get_events(call):
+        return {
+            CALENDAR_ENTITY: {
+                "events": [
+                    overnight,
+                    lesson,
+                    all_day,
+                    yesterday,
+                    tomorrow,
+                    next_week,
+                ]
+            }
+        }
+
+    hass.services.async_register(
+        "calendar",
+        "get_events",
+        get_events,
+        supports_response=SupportsResponse.ONLY,
+    )
+    ctx = EvalContext(now=now, hass=hass, period_temperatures={})
+
+    assert await ctx.calendar_events(CALENDAR_ENTITY) == [
+        overnight,
+        lesson,
+        all_day,
+    ]
+
+
+async def test_calendar_event_it_cannot_read_kept(hass):
+    """An event whose dates cannot be read is kept: the presence parser
+    skips it with a warning, the day filter must not hide it."""
+    from homeassistant.util import dt as dt_util
+
+    odd = {"start": "not a date", "end": "neither"}
+    missing = {"summary": "no dates"}
+
+    async def get_events(call):
+        return {CALENDAR_ENTITY: {"events": [odd, missing]}}
+
+    hass.services.async_register(
+        "calendar",
+        "get_events",
+        get_events,
+        supports_response=SupportsResponse.ONLY,
+    )
+    ctx = EvalContext(now=dt_util.now(), hass=hass, period_temperatures={})
+
+    assert await ctx.calendar_events(CALENDAR_ENTITY) == [odd, missing]
+
+
+async def test_day_span_evening_home_despite_next_week_lessons(hass):
+    """End to end: with next week's lessons in the response, day_span
+    ended at the last of them and kept the children away all evening.
+    Once today's lessons are over, they are home; between two lessons
+    they are still away."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.climate_manager.schedule import (
+        resolve_calendar_presence,
+    )
+
+    day = dt_util.start_of_local_day(dt_util.now())
+
+    def lesson(offset_h, hours):
+        start = day + timedelta(hours=offset_h)
+        return {
+            "start": start.isoformat(),
+            "end": (start + timedelta(hours=hours)).isoformat(),
+        }
+
+    response = {
+        CALENDAR_ENTITY: {
+            "events": [
+                lesson(8, 4),
+                lesson(13, 3),
+                lesson(24 + 8, 8),
+                lesson(7 * 24 + 8, 8),
+            ]
+        }
+    }
+
+    async def presence_at(hour):
+        ctx = EvalContext(
+            now=day + timedelta(hours=hour),
+            hass=hass,
+            period_temperatures={},
+        )
+        events = await ctx.calendar_events(CALENDAR_ENTITY)
+        return resolve_calendar_presence(
+            events,
+            "absent",
+            ctx.now,
+            gap_handling="day_span",
+            preheat_lead_minutes=0,
+            start_of_local_day=dt_util.start_of_local_day,
+        )
+
+    async def get_events(call):
+        return response
+
+    hass.services.async_register(
+        "calendar",
+        "get_events",
+        get_events,
+        supports_response=SupportsResponse.ONLY,
+    )
+
+    assert await presence_at(12.5) is False
+    assert await presence_at(18) is True

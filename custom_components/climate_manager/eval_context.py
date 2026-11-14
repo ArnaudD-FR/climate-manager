@@ -29,6 +29,8 @@ from homeassistant.core import CoreState
 from homeassistant.exceptions import ServiceNotFound
 from homeassistant.util import dt as dt_util
 
+from .schedule import _parse_calendar_dt
+
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
@@ -81,7 +83,8 @@ class EvalContext:
             entity_id: The calendar entity to fetch events for.
 
         Returns:
-            List of event dicts for today's 24-hour window, or [] on error.
+            List of event dicts overlapping today's 24-hour window (the
+            platform may return more), or [] on error.
         """
         # D-02: return cached result if already fetched this cycle
         if entity_id in self._calendar_cache:
@@ -117,6 +120,11 @@ class EvalContext:
             )
             # Service response is keyed by entity_id
             events: list = (result or {}).get(entity_id, {}).get("events", [])
+            # Some platforms return every upcoming event whatever the
+            # window (pronote: two weeks of lessons). A day_span then ran
+            # to the last of them: the children stayed away every evening
+            # after school (2026-11-09 to 13).
+            events = [e for e in events if _overlaps(e, start, end)]
             self._calendar_cache[entity_id] = events
             # D-04: clear warn flag so WARNING re-fires after recovery
             self._warn_issued.discard(entity_id)
@@ -151,3 +159,18 @@ class EvalContext:
                 self._warn_issued.add(entity_id)
 
         return self._calendar_cache[entity_id]
+
+
+def _overlaps(event: dict, start: datetime, end: datetime) -> bool:
+    """True when the event overlaps [start, end). An event the parser
+    cannot read is kept: _parse_events skips it with a warning."""
+    try:
+        ev_start = _parse_calendar_dt(
+            event.get("start", ""), dt_util.start_of_local_day
+        )
+        ev_end = _parse_calendar_dt(
+            event.get("end", ""), dt_util.start_of_local_day
+        )
+    except ValueError:
+        return True
+    return ev_start < end and ev_end > start
