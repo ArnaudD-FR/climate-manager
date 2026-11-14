@@ -36,6 +36,9 @@ from custom_components.climate_manager.const import (
     PRESENCE_CALENDAR,
 )
 from custom_components.climate_manager.schedule import (
+    _active_window_end,
+    _local_day_fallback,
+    next_occupied_at,
     resolve_calendar_presence,
     resolve_presence,
 )
@@ -1050,3 +1053,131 @@ def test_gap_threshold_in_event_always_absent():
         preheat_lead_minutes=0,
     )
     assert result is False, "threshold: inside event → absent"
+
+
+# ---------------------------------------------------------------------------
+# Corner cases (coverage review 2026-11-14)
+# ---------------------------------------------------------------------------
+
+_UTC = datetime.timezone.utc
+
+
+def _at(hour: float) -> datetime.datetime:
+    """2026-06-01 (a Monday) at the given UTC hour."""
+    return datetime.datetime(2026, 6, 1, tzinfo=_UTC) + datetime.timedelta(
+        hours=hour
+    )
+
+
+def _lesson(start_h: float, end_h: float) -> dict:
+    return _timed_event(_at(start_h).isoformat(), _at(end_h).isoformat())
+
+
+SCHOOL_DAY = [_lesson(8, 12), _lesson(13, 16)]
+
+
+def test_exact_wakeup_before_the_end_of_the_morning_lessons():
+    """exact: the wake-up advance looks at the run holding now, not the
+    last one: home 30 min before the lunch break, away again after."""
+
+    def present(hour):
+        return resolve_calendar_presence(
+            SCHOOL_DAY, "absent", _at(hour), preheat_lead_minutes=30
+        )
+
+    assert present(11) is False
+    assert present(11.5) is True
+    assert present(12.5) is True
+    assert present(14) is False
+    assert present(15.5) is True
+
+
+def test_threshold_outside_every_event_and_gap_is_home():
+    """threshold: before the first lesson and after the last one the
+    person is home, whatever the threshold."""
+    for hour in (7, 17):
+        assert (
+            resolve_calendar_presence(
+                SCHOOL_DAY,
+                "absent",
+                _at(hour),
+                gap_handling="threshold",
+                gap_threshold_minutes=90,
+                preheat_lead_minutes=0,
+            )
+            is True
+        )
+
+
+def test_events_without_or_with_unreadable_dates_are_skipped(caplog):
+    """An event missing a bound is skipped silently; one with a date it
+    cannot read is skipped with a warning. Neither keeps the person away.
+    """
+    events = [
+        {"start": _at(8).isoformat(), "summary": "no end"},
+        {"start": "", "end": _at(16).isoformat()},
+        _timed_event("8 o'clock", _at(16).isoformat()),
+    ]
+    with caplog.at_level(logging.WARNING):
+        assert (
+            resolve_calendar_presence(
+                events, "absent", _at(10), preheat_lead_minutes=0
+            )
+            is True
+        )
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "8 o'clock" in warnings[0].getMessage()
+
+
+def test_all_day_event_without_local_day_callable_uses_utc_midnight():
+    """Without start_of_local_day, an all-day event spans UTC midnight to
+    UTC midnight."""
+    events = [_allday_event("2026-06-01", "2026-06-02")]
+    assert _local_day_fallback(datetime.date(2026, 6, 1)) == _at(0)
+    assert (
+        resolve_calendar_presence(
+            events, "absent", _at(0), preheat_lead_minutes=0
+        )
+        is False
+    )
+    assert (
+        resolve_calendar_presence(
+            events, "absent", _at(24), preheat_lead_minutes=0
+        )
+        is True
+    )
+
+
+def test_active_window_end_is_none_outside_any_window():
+    """No window holds now: no events, before a day span, between two
+    separate lessons, or after the last one."""
+    sol = _local_day_fallback
+    assert _active_window_end([], _at(9), "exact", 0, sol) is None
+    assert _active_window_end(SCHOOL_DAY, _at(7), "day_span", 0, sol) is None
+    assert _active_window_end(SCHOOL_DAY, _at(12.5), "exact", 0, sol) is None
+    assert _active_window_end(SCHOOL_DAY, _at(17), "exact", 0, sol) is None
+    assert _active_window_end(
+        SCHOOL_DAY, _at(12.5), "threshold", 90, sol
+    ) == _at(16)
+
+
+def test_next_occupied_calendar_without_a_coming_transition():
+    """Calendar mode: no next arrival when an "absent" calendar has no
+    event now (already home), nor when a "present" calendar has no event
+    left."""
+
+    def config(means):
+        return {
+            "mode": PRESENCE_CALENDAR,
+            "calendar_config": {
+                "entity_id": "calendar.school",
+                "event_means": means,
+            },
+        }
+
+    cache = {"calendar.school": SCHOOL_DAY}
+    assert next_occupied_at(config("absent"), _at(12.5), cache) is None
+    assert next_occupied_at(config("absent"), _at(9), cache) == _at(12)
+    assert next_occupied_at(config("present"), _at(17), cache) is None
+    assert next_occupied_at(config("present"), _at(12.5), cache) == _at(13)
