@@ -31,6 +31,7 @@ from custom_components.climate_manager.preheat import (
     learned_rate,
     make_sample,
     room_entry,
+    run_from_json,
 )
 from custom_components.climate_manager.schedule import next_occupied_at
 from custom_components.climate_manager.const import (
@@ -877,6 +878,38 @@ def test_make_sample():
         make_sample(t0, _dt(2026, 6, 1, 6, 45), None, 20.0, censored=True)
         is None
     )
+    # Under a minute: no duration to learn from.
+    assert (
+        make_sample(
+            t0,
+            t0 + datetime.timedelta(seconds=50),
+            17.0,
+            20.0,
+            censored=False,
+        )
+        is None
+    )
+
+
+def test_run_from_json_drops_a_malformed_run():
+    """A stored run that cannot be read back is dropped, not half used."""
+    good = {
+        "start_time": "2026-06-01T05:00:00+00:00",
+        "until": "2026-06-01T07:00:00+00:00",
+        "target_temp": "20",
+    }
+    run = run_from_json(good)
+    assert run["target_temp"] == 20.0
+    assert run["start_temp"] is None and run["converged"] is False
+    for raw in (
+        None,
+        "run",
+        dict(good, until="tomorrow"),
+        {k: v for k, v in good.items() if k != "until"},
+        dict(good, start_time=7),
+        dict(good, target_temp="warm"),
+    ):
+        assert run_from_json(raw) == {}, raw
 
 
 # ---------------------------------------------------------------------------

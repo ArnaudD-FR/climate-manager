@@ -734,3 +734,9 @@ async def test_room_read_on_trv_not_tuned(hass, freezer, with_boost):
     # A value tuned before is ignored.
     stored["a"]["anticipation"] = 20.0
     assert coordinator.rooms["a"].anticipation() == 10
+
+
+async def test_store_v2_data_kept_by_a_minor_migration(hass):
+    """A later minor layout of v2 keeps the learnt data as is."""
+    data = {"rooms": {"a": {"samples": [{"rate": 20.0}]}}}
+    assert await PreheatStore(hass)._async_migrate_func(2, 0, data) is data
