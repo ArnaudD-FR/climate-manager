@@ -106,3 +106,55 @@ async def test_discover_persons_returns_only_person_entity_ids(hass):
 
     assert person1.entity_id in persons
     assert non_person.entity_id not in persons
+
+
+async def test_discover_room_sensors_per_area(hass):
+    """The first temperature and humidity sensor of each area, assigned
+    directly or through their device; sensors without a state or a
+    known class ignored, and an area without any left out."""
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from homeassistant.helpers import device_registry as dr
+
+    from custom_components.climate_manager.discovery import (
+        discover_room_sensors,
+    )
+
+    areas, entities = ar.async_get(hass), er.async_get(hass)
+    bedroom = areas.async_create("Bedroom").id
+    office = areas.async_create("Office").id
+    areas.async_create("Cellar")
+    vendor = MockConfigEntry(domain="test", data={})
+    vendor.add_to_hass(hass)
+    station = dr.async_get(hass).async_get_or_create(
+        config_entry_id=vendor.entry_id, identifiers={("test", "station")}
+    )
+    dr.async_get(hass).async_update_device(station.id, area_id=bedroom)
+
+    def sensor(object_id, device_class=None, area_id=None, device_id=None):
+        entry = entities.async_get_or_create(
+            "sensor",
+            "test",
+            object_id,
+            suggested_object_id=object_id,
+            device_id=device_id,
+        )
+        if area_id is not None:
+            entities.async_update_entity(entry.entity_id, area_id=area_id)
+        if device_class is not None:
+            hass.states.async_set(
+                entry.entity_id, "20", {"device_class": device_class}
+            )
+        return entry.entity_id
+
+    bedroom_temp = sensor("bedroom_temp", "temperature", area_id=bedroom)
+    sensor("bedroom_temp_2", "temperature", area_id=bedroom)
+    bedroom_hum = sensor("station_hum", "humidity", device_id=station.id)
+    sensor("station_battery", "battery", device_id=station.id)
+    sensor("office_ghost", area_id=office)
+    office_hum = sensor("office_hum", "humidity", area_id=office)
+
+    assert await discover_room_sensors(hass) == {
+        bedroom: {"temperature": bedroom_temp, "humidity": bedroom_hum},
+        office: {"humidity": office_hum},
+    }
