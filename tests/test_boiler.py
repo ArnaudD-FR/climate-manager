@@ -669,3 +669,97 @@ async def test_boiler_candidates_skip_valve_accessories(hass):
         "input_boolean.boiler",
         "switch.relay",
     ]
+
+
+async def test_climate_boiler_in_another_mode_switched_at_once(hass, freezer):
+    """A boiler left in auto is neither on nor off: switched to the wanted
+    mode at the first tick, without waiting for min off."""
+    freezer.move_to(_utc("06:00"))
+    _trv(hass)
+    hass.states.async_set(
+        CLIMATE_BOILER, "auto", {"hvac_modes": ["off", "heat", "auto"]}
+    )
+    boiler = {
+        "entity_id": CLIMATE_BOILER,
+        "min_on_minutes": 0,
+        "min_off_minutes": 30,
+    }
+    _, coordinator, calls = await _setup(
+        hass, _config(boiler, program=REDUCED_ALL_DAY)
+    )
+
+    await _tick(hass, freezer, coordinator, "06:00")
+    assert calls.boiler_hvac() == ["off"]
+    assert coordinator.boiler.is_on is False
+
+
+async def test_offline_valve_demand_ignored(hass, freezer):
+    """An unavailable valve keeping a "heating" hvac_action does not ask
+    for heat; the fresh one of the same room decides."""
+    freezer.move_to(_utc("06:00"))
+    _trv(hass, current=17.0, hvac_action="idle")
+    hass.states.async_set(
+        "climate.a_trv2", "unavailable", {"hvac_action": "heating"}
+    )
+    hass.states.async_set(SWITCH, "off")
+    _, coordinator, calls = await _setup(
+        hass,
+        _config(_switch_boiler(), program=REDUCED_ALL_DAY),
+        rooms={"a": [TRV, "climate.a_trv2"]},
+    )
+
+    await _tick(hass, freezer, coordinator, "06:00")
+    assert coordinator.boiler.demand_rooms == []
+    assert not calls.on
+
+
+async def test_failed_switch_retried_next_tick(hass, freezer, caplog):
+    """A switch command that fails leaves the state unknown to the
+    integration: logged, and sent again at the next tick."""
+    freezer.move_to(_utc("06:00"))
+    _trv(hass, current=20.0)
+    hass.states.async_set(SWITCH, "off")
+    _, coordinator, calls = await _setup(hass, _config(_switch_boiler()))
+    attempts = []
+
+    async def broken(call):
+        attempts.append(call)
+        raise RuntimeError("zigbee timeout")
+
+    hass.services.async_register("switch", "turn_on", broken)
+
+    await _tick(hass, freezer, coordinator, "07:00")
+    tried = len(attempts)
+    assert tried >= 1
+    assert coordinator.boiler.is_on is False
+    assert f"Failed to switch boiler {SWITCH} on" in caplog.messages
+
+    await _tick(hass, freezer, coordinator, "07:01")
+    assert len(attempts) > tried
+
+
+async def test_switch_timeout_logged_and_retried(hass, freezer, caplog):
+    """A boiler that does not answer in time: a timeout warning, and the
+    command is sent again at the next tick."""
+    freezer.move_to(_utc("06:00"))
+    _trv(hass, current=20.0)
+    hass.states.async_set(SWITCH, "off")
+    _, coordinator, calls = await _setup(hass, _config(_switch_boiler()))
+    attempts = []
+
+    async def stuck(call):
+        # What asyncio.timeout raises once TRV_COMMAND_TIMEOUT is over;
+        # time is frozen here, so a real wait would never end.
+        attempts.append(call)
+        raise TimeoutError
+
+    hass.services.async_register("switch", "turn_on", stuck)
+
+    await _tick(hass, freezer, coordinator, "07:00")
+    tried = len(attempts)
+    assert tried >= 1
+    assert coordinator.boiler.is_on is False
+    assert any(m.startswith("timeout | boiler=") for m in caplog.messages)
+
+    await _tick(hass, freezer, coordinator, "07:01")
+    assert len(attempts) > tried
