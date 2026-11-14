@@ -106,14 +106,6 @@ class PersonMode:
         """
         assert False, f"{type(self).__name__}.is_present() not implemented"
 
-    def next_occupied_at(self, ctx: "EvalContext"):
-        """Return the next datetime when the person will be present, or None.
-
-        Base returns None. Only PersonModeScheduled and PersonModeCalendar
-        override this with a meaningful implementation.
-        """
-        return None
-
 
 # ---------------------------------------------------------------------------
 # Concrete PersonMode subclasses
@@ -156,13 +148,6 @@ class PersonModeScheduled(PersonMode):
             calendar_cache=ctx._calendar_cache,
             start_of_local_day=dt_util.start_of_local_day,
         )
-
-    def next_occupied_at(self, ctx: "EvalContext"):
-        """Forward-walk the schedule to find the next presence window start.
-
-        Returns None for now — full forward-walk is a future enhancement.
-        """
-        return None
 
 
 class PersonModeHA(PersonMode):
@@ -214,10 +199,6 @@ class PersonModeCalendar(PersonMode):
             preheat_lead_minutes=preheat,
             start_of_local_day=dt_util.start_of_local_day,
         )
-
-    def next_occupied_at(self, ctx: "EvalContext"):
-        """Calendar forward-look: returns None for now (future enhancement)."""
-        return None
 
 
 class PersonModeForcePresent(PersonMode):
@@ -373,7 +354,3 @@ class Person:
             self._mode.reason_label,
         )
         self._last_home = None
-
-    def next_occupied_at(self, ctx: "EvalContext"):
-        """Return the next datetime when the person will be home, or None."""
-        return self._mode.next_occupied_at(ctx)
