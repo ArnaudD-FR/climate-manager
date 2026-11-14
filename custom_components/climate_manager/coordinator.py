@@ -149,6 +149,9 @@ class ClimateManagerCoordinator:
         # Retained here (not migrated to EvalContext) so the suppression persists
         # across evaluation cycles (T-16-13 retention list).
         self._calendar_warn_issued: set[str] = set()
+        # Events of each calendar's last successful fetch, with its day:
+        # a failed fetch keeps them for the rest of that day.
+        self._calendar_last_read: dict[str, tuple] = {}
         # _frost_locked_rooms: snapshot from last zone evaluation pass.
         # Retained until consumed by Room (T-16-13 retention list).
         self._frost_locked_rooms: set[str] = set()
@@ -607,6 +610,7 @@ class ClimateManagerCoordinator:
             period_temperatures=period_temperatures,
             presence_periods=presence_periods,
             _warn_issued=self._calendar_warn_issued,
+            _calendar_last_read=self._calendar_last_read,
         )
 
         # Evaluate every person first so ctx._presence_cache is complete

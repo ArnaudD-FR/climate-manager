@@ -2455,3 +2455,50 @@ async def test_ended_presence_periods_are_pruned_and_saved(hass):
     # Nothing left to prune: no save.
     await coordinator._async_prune_presence_periods(config, now)
     coordinator._data.store.async_save.assert_awaited_once()
+
+
+@pytest.mark.freeze_time("2026-11-09 11:21:00")
+async def test_calendar_last_read_carries_over_to_the_next_cycle(hass):
+    """The coordinator shares the last calendar read across its cycles:
+    a pronote failure on the next tick keeps the child at school instead
+    of bringing them home (2026-11-09 12:21)."""
+    from homeassistant.core import SupportsResponse
+    from homeassistant.util import dt as dt_util
+
+    now = dt_util.now()
+    lesson = {
+        "start": (now - datetime.timedelta(minutes=30)).isoformat(),
+        "end": (now + datetime.timedelta(minutes=30)).isoformat(),
+    }
+    coordinator = _make_simple_coordinator(hass)
+    coordinator._data.runtime_config["persons"] = {
+        "person.lucie": {
+            "mode": "calendar",
+            "calendar_config": {
+                "entity_id": "calendar.lucie",
+                "event_means": "absent",
+            },
+            "wakeup_advance_minutes": 0,
+            "room_ids": [],
+        }
+    }
+    answer = {"calendar.lucie": {"events": [lesson]}}
+
+    async def get_events(call):
+        if answer is None:
+            raise TypeError("'NoneType' object is not subscriptable")
+        return answer
+
+    hass.services.async_register(
+        "calendar",
+        "get_events",
+        get_events,
+        supports_response=SupportsResponse.ONLY,
+    )
+
+    await coordinator.async_evaluate()
+    assert coordinator._persons["person.lucie"]._last_home is False
+
+    answer = None
+    await coordinator.async_evaluate()
+    assert coordinator._persons["person.lucie"]._last_home is False

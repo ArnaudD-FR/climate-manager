@@ -12,6 +12,9 @@ passed down to all domain objects (Zone, Person, Room, TRV). It provides:
   exactly once per cycle (D-02).
 - Warning-once semantics for calendar fetch failures: per-entity WARNING
   fires once; repeated failures within a cycle are suppressed (T-16-04).
+- A failed fetch keeps the events last read the same day (the coordinator
+  passes its own _calendar_last_read): a calendar unavailable for a while
+  is not a day without events.
 
 Security — T-16-03: entity_id must start with "calendar." before being
 used as a hass.services.async_call target (ASVS V5 input validation,
@@ -26,7 +29,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from homeassistant.core import CoreState
-from homeassistant.exceptions import ServiceNotFound
+from homeassistant.exceptions import HomeAssistantError, ServiceNotFound
 from homeassistant.util import dt as dt_util
 
 from .schedule import _parse_calendar_dt
@@ -57,6 +60,9 @@ class EvalContext:
         _warn_issued:     Set of entity_ids for which a WARNING was already
                           emitted; the coordinator passes its own set so the
                           suppression lasts across cycles until recovery.
+        _calendar_last_read: entity_id → (day start, events) of its last
+                          successful fetch; the coordinator passes its own
+                          dict so it lasts across cycles.
     """
 
     now: datetime
@@ -66,6 +72,9 @@ class EvalContext:
     _calendar_cache: dict[str, list] = field(default_factory=dict)
     _presence_cache: dict[str, bool] = field(default_factory=dict)
     _warn_issued: set[str] = field(default_factory=set)
+    _calendar_last_read: dict[str, tuple[datetime, list]] = field(
+        default_factory=dict
+    )
 
     async def calendar_events(self, entity_id: str) -> list:
         """Return calendar events for entity_id, fetching at most once.
@@ -118,21 +127,31 @@ class EvalContext:
                 blocking=True,
                 return_response=True,
             )
-            # Service response is keyed by entity_id
-            events: list = (result or {}).get(entity_id, {}).get("events", [])
+            # Service response is keyed by entity_id; an unavailable
+            # entity is left out of it: no answer, not "no event".
+            response = (result or {}).get(entity_id)
+            if response is None:
+                raise HomeAssistantError("no response (unavailable)")
+            events: list = response.get("events", [])
             # Some platforms return every upcoming event whatever the
             # window (pronote: two weeks of lessons). A day_span then ran
             # to the last of them: the children stayed away every evening
             # after school (2026-11-09 to 13).
             events = [e for e in events if _overlaps(e, start, end)]
             self._calendar_cache[entity_id] = events
+            self._calendar_last_read[entity_id] = (start, events)
             # D-04: clear warn flag so WARNING re-fires after recovery
             self._warn_issued.discard(entity_id)
         except Exception as err:  # noqa: BLE001
             # Not only HomeAssistantError: a calendar platform's own bug
             # (pronote raised a TypeError, 2026-10-28 01:12–01:26) must not
             # abort the whole evaluation pass.
-            self._calendar_cache[entity_id] = []
+            # The events last read today still hold: pronote unavailable
+            # for 15 min (2026-11-09 12:21) brought the children home, and
+            # their rooms to Normal, for that time.
+            last = self._calendar_last_read.get(entity_id)
+            kept = last is not None and last[0] == start
+            self._calendar_cache[entity_id] = last[1] if kept else []
             if (
                 isinstance(err, ServiceNotFound)
                 and self.hass.state is not CoreState.running
@@ -144,17 +163,20 @@ class EvalContext:
                     "Calendar entity %s: calendar.get_events not ready yet",
                     entity_id,
                 )
-                return []
+                return self._calendar_cache[entity_id]
             # T-16-04: log WARNING once per entity; suppress repeats.
-            # The empty list means "no event", so presence follows
-            # event_means (absent → present, present → absent).
+            # Without a read today, the empty list means "no event", so
+            # presence follows event_means (absent → present, present →
+            # absent).
             if entity_id not in self._warn_issued:
                 _LOGGER.warning(
-                    "Calendar entity %s unavailable (%s) — treated as"
-                    " having no events (further failures will be"
-                    " suppressed until recovery)",
+                    "Calendar entity %s unavailable (%s) — %s (further"
+                    " failures will be suppressed until recovery)",
                     entity_id,
                     err,
+                    "keeps the events read earlier today"
+                    if kept
+                    else "treated as having no events",
                 )
                 self._warn_issued.add(entity_id)
 
