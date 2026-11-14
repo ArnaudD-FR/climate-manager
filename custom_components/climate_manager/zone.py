@@ -395,11 +395,3 @@ class Zone:
                 reason=transition_reason,
             )
             self._current_mode_name = new_mode_name
-
-    # ------------------------------------------------------------------
-    # Config update (plain setter — NO log, D-10 anti-pattern)
-    # ------------------------------------------------------------------
-
-    def update_config(self, time_program: dict) -> None:
-        """Update the zone time program. Emits NO log record."""
-        self._time_program = time_program
