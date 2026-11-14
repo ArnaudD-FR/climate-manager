@@ -512,3 +512,16 @@ async def test_persisted_write_is_the_base(hass, fake, freezer, hass_storage):
     await _steady(aligner, config, freezer)
 
     assert fake.writes == [(f"dev_{TRV}", -1.3)]
+
+
+async def test_unavailable_trv_not_aligned(hass, fake, freezer):
+    """A TRV gone unavailable keeps its last attributes; its reading is
+    stale, so no offset is written from it."""
+    freezer.move_to(_START)
+    aligner, config = _aligner(hass)
+    hass.states.async_set(TRV, "unavailable", {"current_temperature": 20.0})
+    hass.states.async_set(SENSOR, "19.0")
+
+    await _steady(aligner, config, freezer)
+
+    assert fake.writes == []

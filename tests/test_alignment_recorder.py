@@ -15,7 +15,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 
 from custom_components.climate_manager.alignment import ALIGNMENT_STORE_KEY
 from tests import test_alignment
-from tests.test_alignment import TRV, _START, _aligner, _set
+from tests.test_alignment import SENSOR, TRV, _START, _aligner, _set
 
 fake = test_alignment.fake
 
@@ -144,6 +144,90 @@ async def test_not_seeded_before_persisted_write(
     aligner, config = _aligner(hass)
     await aligner.align_room(config, "office")
     assert fake.writes == []
+
+    freezer.tick(timedelta(minutes=120))
+    await aligner.align_room(config, "office")
+    assert fake.writes == [(f"dev_{TRV}", -1.3)]
+
+
+async def test_recorder_failure_waits_for_a_new_window(
+    hass, fake, freezer, monkeypatch
+):
+    """History unreadable after a restart: no correction on unknown
+    readings, the aligner waits for a window of its own."""
+    from homeassistant.components.recorder import history
+
+    freezer.move_to(_START)
+    _set(hass, 20.0, 19.0)
+    await async_wait_recording_done(hass)
+    freezer.tick(timedelta(minutes=125))
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("database locked")
+
+    monkeypatch.setattr(history, "get_significant_states", broken)
+    aligner, config = _aligner(hass)
+    await aligner.align_room(config, "office")
+    assert fake.writes == []
+
+    freezer.tick(timedelta(minutes=120))
+    await aligner.align_room(config, "office")
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
+
+
+async def test_recorded_non_numeric_reading_skipped(hass, fake, freezer):
+    """A sensor state that is not a number in the history (a template
+    glitch) is skipped; the readings around it still make a window."""
+    freezer.move_to(_START)
+    _set(hass, 20.0, 19.0)
+    await async_wait_recording_done(hass)
+    freezer.tick(timedelta(minutes=60))
+    hass.states.async_set(SENSOR, "error")
+    await async_wait_recording_done(hass)
+    freezer.tick(timedelta(minutes=1))
+    hass.states.async_set(SENSOR, "19.0")
+    await async_wait_recording_done(hass)
+    freezer.tick(timedelta(minutes=64))
+
+    aligner, config = _aligner(hass)
+    await aligner.align_room(config, "office")
+
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
+
+
+async def test_persisted_write_kept_over_an_older_reported_change(
+    hass, fake, freezer, hass_storage
+):
+    """The offset entity changed before the persisted write (the vendor
+    reported an older value): the persisted write still bounds the
+    readings, and a write stored without its gap leaves none."""
+    fake.offset_entity = "sensor.fake_offset"
+    freezer.move_to(_START)
+    _set(hass, 20.0, 19.0)
+    hass.states.async_set("sensor.fake_offset", "0.0")
+    await async_wait_recording_done(hass)
+    freezer.tick(timedelta(minutes=60))
+    hass.states.async_set("sensor.fake_offset", "-0.4")
+    await async_wait_recording_done(hass)
+    freezer.tick(timedelta(minutes=65))
+    hass_storage[ALIGNMENT_STORE_KEY] = {
+        "version": 1,
+        "key": ALIGNMENT_STORE_KEY,
+        "data": {
+            "targets": {
+                f"dev_{TRV}": {
+                    "offset": -0.8,
+                    "changed": dt_util.utcnow().isoformat(timespec="seconds"),
+                }
+            }
+        },
+    }
+    freezer.tick(timedelta(minutes=4))
+
+    aligner, config = _aligner(hass)
+    await aligner.align_room(config, "office")
+    assert fake.writes == []
+    assert f"dev_{TRV}" not in aligner.last_delta
 
     freezer.tick(timedelta(minutes=120))
     await aligner.align_room(config, "office")
