@@ -1818,3 +1818,246 @@ async def test_ws_set_presence_period_rejects(hass, hass_ws_client, payload):
 
     assert msg["success"] is False
     assert entry.runtime_data.runtime_config["presence_periods"] == [existing]
+
+
+# ---------------------------------------------------------------------------
+# Commands and failures not covered before (coverage review 2026-11-14)
+# ---------------------------------------------------------------------------
+
+
+def _week_program(first_mode: str = "normal") -> dict:
+    return {
+        day: [
+            {"start": "00:00", "mode": "reduced"},
+            {"start": "07:00", "mode": first_mode},
+        ]
+        for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    }
+
+
+async def test_ws_set_period_temperatures(hass, hass_ws_client):
+    """The four levels are stored as numbers; a non-numeric one is
+    refused and nothing changes."""
+    entry = await _setup_entry(hass)
+    client = await hass_ws_client()
+    temps = {
+        "frost_protection": "6",
+        "reduced": 17,
+        "normal": 20.5,
+        "comfort": 21,
+    }
+
+    msg = await _send(
+        client,
+        {"type": f"{DOMAIN}/set_period_temperatures", "temperatures": temps},
+    )
+    assert msg["success"] is True
+    stored = entry.runtime_data.runtime_config["period_temperatures"]
+    assert stored == {
+        "frost_protection": 6.0,
+        "reduced": 17.0,
+        "normal": 20.5,
+        "comfort": 21.0,
+    }
+
+    msg = await _send(
+        client,
+        {
+            "type": f"{DOMAIN}/set_period_temperatures",
+            "temperatures": dict(temps, normal="warm"),
+        },
+    )
+    assert msg["success"] is False
+    assert stored["normal"] == 20.5
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"type": f"{DOMAIN}/set_time_program"},
+        {"type": f"{DOMAIN}/set_zone_time_program", "zone_id": "default"},
+    ],
+)
+async def test_ws_default_zone_program_saved(hass, hass_ws_client, payload):
+    entry = await _setup_entry(hass)
+    client = await hass_ws_client()
+    program = _week_program("comfort")
+
+    msg = await _send(client, dict(payload, program=program))
+
+    assert msg["success"] is True
+    config = entry.runtime_data.runtime_config
+    assert config["default_zone"]["time_program"] == program
+
+
+async def test_ws_subscribe_status_forwards_the_pushes(hass, hass_ws_client):
+    await _setup_entry(hass)
+    client = await hass_ws_client()
+
+    msg = await _send(client, {"type": f"{DOMAIN}/subscribe_status"})
+    assert msg["success"] is True
+
+    hass.bus.async_fire(f"{DOMAIN}_status_update", {"rooms_status": []})
+    event = await client.receive_json()
+    assert event["id"] == msg["id"]
+    assert event["event"] == {"rooms_status": []}
+
+
+async def test_ws_set_person_config_normalises_the_calendar(
+    hass, hass_ws_client
+):
+    """A calendar config is dropped for a non-calendar entity or an
+    unknown meaning; the gap handling keeps only what applies."""
+    entry = await _setup_entry(hass)
+    client = await hass_ws_client()
+
+    async def stored(calendar_config):
+        msg = await _send(
+            client,
+            {
+                "type": f"{DOMAIN}/set_person_config",
+                "person_id": "person.lucie",
+                "config": {"calendar_config": calendar_config},
+            },
+        )
+        assert msg["success"] is True
+        person = entry.runtime_data.runtime_config["persons"]["person.lucie"]
+        return person.pop("calendar_config", None)
+
+    school = {"entity_id": "calendar.school", "event_means": "absent"}
+    assert await stored({"entity_id": "sensor.school"}) is None
+    assert await stored(dict(school, event_means="maybe")) is None
+    assert (
+        await stored(
+            dict(school, gap_handling="weekly", gap_threshold_minutes=60)
+        )
+        == school
+    )
+    for threshold, kept in (("an hour", 30), (999, 480), (-5, 0), (45, 45)):
+        assert await stored(
+            dict(
+                school,
+                gap_handling="threshold",
+                gap_threshold_minutes=threshold,
+            )
+        ) == dict(school, gap_handling="threshold", gap_threshold_minutes=kept)
+    assert await stored(
+        dict(school, gap_handling="day_span", gap_threshold_minutes=60)
+    ) == dict(school, gap_handling="day_span")
+    assert await stored(dict(school, gap_threshold_minutes=60)) == school
+
+
+async def test_ws_set_person_config_mode_logged_on_the_live_person(
+    hass, hass_ws_client, caplog
+):
+    import logging
+
+    entry = await _setup_entry(hass)
+    entry.runtime_data.runtime_config["persons"] = {
+        "person.alice": {"mode": "ha", "room_ids": []}
+    }
+    await entry.runtime_data.coordinator.async_evaluate()
+    client = await hass_ws_client()
+
+    with caplog.at_level(logging.INFO):
+        msg = await _send(
+            client,
+            {
+                "type": f"{DOMAIN}/set_person_config",
+                "person_id": "person.alice",
+                "config": {"mode": "force_present"},
+            },
+        )
+
+    assert msg["success"] is True
+    assert (
+        "presence | person=alice mode=ha→force_present reason=user"
+        in caplog.messages
+    )
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"type": f"{DOMAIN}/rename_zone", "name": "Attic"},
+        {"type": f"{DOMAIN}/set_zone_mode", "mode": MODE_OFF},
+        {"type": f"{DOMAIN}/set_zone_preheat", "enabled": True},
+        {"type": f"{DOMAIN}/set_zone_time_program", "program": _week_program()},
+        {"type": f"{DOMAIN}/reset_zone_time_program", "target": "default"},
+    ],
+)
+async def test_ws_unknown_zone_not_found(hass, hass_ws_client, payload):
+    entry = await _setup_entry(hass)
+    client = await hass_ws_client()
+    before = copy.deepcopy(entry.runtime_data.runtime_config)
+
+    msg = await _send(client, dict(payload, zone_id="no-such-zone"))
+
+    assert msg["success"] is False
+    assert msg["error"]["code"] == "not_found"
+    assert entry.runtime_data.runtime_config == before
+
+
+async def test_ws_failed_save_rolls_back(hass, hass_ws_client, monkeypatch):
+    """Every mutating command leaves the config as it was when the store
+    cannot save it, and reports the error."""
+    from unittest.mock import AsyncMock
+
+    hass.states.async_set("switch.boiler", "off")
+    entry = await _setup_entry(hass)
+    client = await hass_ws_client()
+    msg = await _send(client, {"type": f"{DOMAIN}/create_zone", "name": "Up"})
+    zone_id = msg["result"]["zone_id"]
+    store = entry.runtime_data.store
+    monkeypatch.setattr(
+        store, "async_save", AsyncMock(side_effect=ValueError("disk full"))
+    )
+
+    for payload in (
+        {"type": "create_zone", "name": "Attic"},
+        {"type": "rename_zone", "zone_id": "default", "name": "Attic"},
+        {"type": "rename_zone", "zone_id": zone_id, "name": "Attic"},
+        {"type": "set_zone_preheat", "zone_id": "default", "enabled": True},
+        {"type": "set_zone_preheat", "zone_id": zone_id, "enabled": True},
+        {
+            "type": "set_zone_time_program",
+            "zone_id": "default",
+            "program": _week_program("comfort"),
+        },
+        {
+            "type": "set_zone_time_program",
+            "zone_id": zone_id,
+            "program": _week_program("comfort"),
+        },
+        {
+            "type": "reset_zone_time_program",
+            "zone_id": "default",
+            "target": "default",
+        },
+        {
+            "type": "reset_zone_time_program",
+            "zone_id": zone_id,
+            "target": "global",
+        },
+        {"type": "delete_zone", "zone_id": zone_id},
+        {"type": "set_alignment_config", "enabled": True},
+        {"type": "set_boiler_config", "entity_id": "switch.boiler"},
+        {
+            "type": "set_presence_period",
+            "kind": "absent",
+            "start": "2030-11-05T08:00",
+            "end": "2030-11-12T18:30",
+        },
+        {
+            "type": "set_room_config",
+            "room_id": "kitchen",
+            "config": {"zone_id": zone_id},
+        },
+    ):
+        before = copy.deepcopy(entry.runtime_data.runtime_config)
+        payload = dict(payload, type=f"{DOMAIN}/{payload['type']}")
+
+        msg = await _send(client, payload)
+
+        assert msg["success"] is False, payload
+        assert entry.runtime_data.runtime_config == before, payload
