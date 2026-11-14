@@ -231,8 +231,6 @@ class Boiler:
         oldest = now - timedelta(minutes=BOILER_VALVE_MAX_AGE_MINUTES)
         fresh = False
         for entity_id in room.valve_entity_ids:
-            if entity_id == self.entity_id:
-                continue
             state = self._hass.states.get(entity_id)
             if state is None or state.state in _OFFLINE_STATES:
                 continue
