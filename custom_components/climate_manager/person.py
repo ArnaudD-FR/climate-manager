@@ -38,34 +38,12 @@ from .schedule import (
     resolve_calendar_presence,
     resolve_presence,
 )
+from .trv import _short_name
 
 if TYPE_CHECKING:
     from .eval_context import EvalContext
 
 _LOGGER = logging.getLogger(__name__)
-
-
-# ---------------------------------------------------------------------------
-# Short-name helper (D-01)
-# ---------------------------------------------------------------------------
-
-
-def _short_name(entity_id: str) -> str:
-    """Strip domain/prefix for log display (D-01).
-
-    Examples:
-      person.alice   → alice
-      area_kitchen   → kitchen  (strip area_ prefix)
-      zone_main      → main     (strip zone_ prefix)
-      climate.trv    → trv
-      kitchen        → kitchen  (no change)
-    """
-    if "." in entity_id:
-        return entity_id.split(".", 1)[1]
-    for prefix in ("area_", "zone_"):
-        if entity_id.startswith(prefix):
-            return entity_id[len(prefix) :]
-    return entity_id
 
 
 # ---------------------------------------------------------------------------
