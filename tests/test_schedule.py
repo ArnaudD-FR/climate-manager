@@ -855,3 +855,109 @@ def test_validate_presence_periods_rejects_bad_periods():
         assert not ok, period
     ok, error = validate_presence_periods([TRIP, dict(TRIP)])
     assert not ok and "duplicate" in error
+
+
+# ---------------------------------------------------------------------------
+# Corner cases (coverage review 2026-11-14)
+# ---------------------------------------------------------------------------
+
+
+def test_next_increase_none_when_the_current_period_has_no_temperature():
+    program = {day: [{"start": "00:00", "mode": "away"}] for day in ALL_DAYS}
+    assert (
+        next_setpoint_increase_at(
+            program,
+            DEFAULT_PERIOD_TEMPERATURES,
+            datetime.datetime(2026, 10, 21, 12, 0),
+        )
+        is None
+    )
+
+
+def test_next_increase_skips_empty_days_and_unknown_modes():
+    """Wednesday 12:00 in Reduced: Thursday has no period and Friday's
+    first one has an unknown mode; the increase is Friday's Normal."""
+    program = {day: [] for day in ALL_DAYS}
+    program["wed"] = [{"start": "00:00", "mode": PERIOD_REDUCED}]
+    program["fri"] = [
+        {"start": "06:00", "mode": "away"},
+        {"start": "07:00", "mode": PERIOD_NORMAL},
+    ]
+    assert next_setpoint_increase_at(
+        program,
+        DEFAULT_PERIOD_TEMPERATURES,
+        datetime.datetime(2026, 10, 21, 12, 0),
+    ) == datetime.datetime(2026, 10, 23, 7, 0)
+
+
+def test_validate_daily_program_rejects_bad_periods():
+    def week_with(*periods):
+        program = {day: [] for day in ALL_DAYS}
+        program["mon"] = list(periods)
+        return validate_daily_program(program)
+
+    cases = [
+        ([{"mode": "normal"}], "missing 'start'"),
+        ([{"start": "7:00", "mode": "normal"}], "HH:MM"),
+        (
+            [
+                {"start": "07:00", "mode": "normal"},
+                {"start": "07:00", "mode": "reduced"},
+            ],
+            "duplicate start",
+        ),
+        ([{"start": "07:00"}], "'mode' or 'state'"),
+    ]
+    for periods, message in cases:
+        ok, error = week_with(*periods)
+        assert not ok and message in error and error.startswith("mon[")
+    assert week_with({"start": "07:00", "state": "present"}) == (True, "")
+
+
+def test_no_arrival_during_a_presence_period():
+    stay = _period("present", "2026-11-08T08:00", "2026-11-08T16:00")
+    now = datetime.datetime(2026, 11, 8, 12, 0)
+    assert next_arrival("person.a", WORKER, [stay], now) is None
+
+
+def test_arrival_ignores_past_periods_and_those_after_it():
+    """A period already over and one starting after the scheduled
+    arrival leave the arrival at 17:00."""
+    past = _period(
+        "absent", "2026-11-01T08:00", "2026-11-02T18:00", period_id="past"
+    )
+    later = _period(
+        "absent", "2026-11-09T08:00", "2026-11-10T18:00", period_id="later"
+    )
+    now = datetime.datetime(2026, 11, 8, 12, 0)
+    assert next_arrival("person.a", WORKER, [past, later], now) == (
+        datetime.datetime(2026, 11, 8, 17, 0)
+    )
+
+
+def test_no_increase_after_a_return_to_a_flat_program():
+    """Back from an absence into a program that never rises: no
+    increase."""
+    flat = {
+        day: [{"start": "00:00", "mode": PERIOD_REDUCED}] for day in ALL_DAYS
+    }
+    now = datetime.datetime(2026, 11, 8, 12, 0)
+    assert (
+        next_increase_with_absences(
+            flat, DEFAULT_PERIOD_TEMPERATURES, [TRIP], now
+        )
+        is None
+    )
+
+
+def test_validate_presence_periods_rejects_a_missing_id():
+    for period_id in (None, "", 3):
+        period = dict(TRIP, id=period_id)
+        ok, error = validate_presence_periods([period])
+        assert not ok and "missing id" in error
+
+
+def test_no_arrival_for_ha_tracking_with_only_a_future_absence():
+    trip = _period("absent", "2026-11-09T08:00", "2026-11-10T18:00")
+    now = datetime.datetime(2026, 11, 8, 12, 0)
+    assert next_arrival("person.a", {"mode": PRESENCE_HA}, [trip], now) is None
