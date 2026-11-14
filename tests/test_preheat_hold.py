@@ -740,3 +740,50 @@ async def test_store_v2_data_kept_by_a_minor_migration(hass):
     """A later minor layout of v2 keeps the learnt data as is."""
     data = {"rooms": {"a": {"samples": [{"rate": 20.0}]}}}
     assert await PreheatStore(hass)._async_migrate_func(2, 0, data) is data
+
+
+async def test_tuned_anticipation_ignored_for_a_sensor_on_the_trv(
+    hass, freezer
+):
+    """The room sensor on the valve's own device reads next to the
+    radiator: the default anticipation, whatever was tuned before; a
+    sensor of its own uses the tuned one."""
+    from custom_components.climate_manager.const import (
+        PREHEAT_ANTICIPATION_DEFAULT_MINUTES,
+    )
+
+    vendor = MockConfigEntry(domain="test", data={})
+    vendor.add_to_hass(hass)
+    devices, entities = dr.async_get(hass), er.async_get(hass)
+
+    def device(name):
+        return devices.async_get_or_create(
+            config_entry_id=vendor.entry_id, identifiers={("test", name)}
+        ).id
+
+    valve, thermometer = device("valve"), device("thermometer")
+    entities.async_get_or_create(
+        "climate",
+        "test",
+        "valve",
+        suggested_object_id="a_trv",
+        device_id=valve,
+    )
+    entities.async_get_or_create(
+        "sensor",
+        "test",
+        "temp",
+        suggested_object_id="a_temperature",
+        device_id=thermometer,
+    )
+    freezer.move_to(_utc("05:00"))
+    _set_room(hass, 19.0)
+    entry, coordinator, calls = await _setup(hass, _sensor_config())
+    await _tick_room(hass, freezer, coordinator, calls, "05:00", 19.0)
+    entry.runtime_data.preheat_data["rooms"]["a"]["anticipation"] = 20
+    room = coordinator.rooms["a"]
+
+    assert room.anticipation() == 20
+
+    entities.async_update_entity(SENSOR, device_id=valve)
+    assert room.anticipation() == PREHEAT_ANTICIPATION_DEFAULT_MINUTES

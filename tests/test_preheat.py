@@ -40,6 +40,7 @@ from custom_components.climate_manager.const import (
     DOMAIN,
     MODE_TIME_PROGRAM,
     MODE_TIME_PROGRAM_PRESENCES,
+    PERIOD_COMFORT,
     PERIOD_FROST_PROTECTION,
     PERIOD_NORMAL,
     PERIOD_REDUCED,
@@ -2276,3 +2277,103 @@ async def test_frost_return_run_gives_no_rate_sample(hass, freezer):
     assert room._run_sample(run, _dt(2026, 6, 3, 14, 0), False, "x") is None
     run = {**run, "frost_return": False}
     assert room._run_sample(run, _dt(2026, 6, 3, 14, 0), False, "x")
+
+
+# ---------------------------------------------------------------------------
+# Corner cases (coverage review 2026-11-14)
+# ---------------------------------------------------------------------------
+
+
+def _week(*slots: tuple[str, str]) -> dict:
+    return {
+        day: [{"start": start, "mode": mode} for start, mode in slots]
+        for day in ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    }
+
+
+async def _next_pass(hass, freezer, room, now):
+    from custom_components.climate_manager.eval_context import EvalContext
+
+    freezer.move_to(now)
+    await room.compute_preheat(
+        EvalContext(
+            now=now,
+            hass=hass,
+            period_temperatures=dict(DEFAULT_PERIOD_TEMPERATURES),
+        )
+    )
+    await hass.async_block_till_done()
+
+
+async def test_running_preheat_follows_a_moved_period(hass, freezer):
+    """Normal moved from 07:00 to 07:30 while pre-heating: the run keeps
+    going, aimed at the new start, and is saved."""
+    room = await _preheat_room(
+        hass,
+        freezer,
+        zone_mode=MODE_TIME_PROGRAM,
+        program=_week(("00:00", PERIOD_REDUCED), ("07:00", PERIOD_NORMAL)),
+        persons={},
+        periods=[],
+        now=_dt(2026, 6, 1, 6, 0),
+    )
+    assert room._preheat_in_progress["until"] == _dt(2026, 6, 1, 7, 0)
+    store = room._hass._climate_manager_data.preheat_store
+
+    room._zone._time_program = _week(
+        ("00:00", PERIOD_REDUCED), ("07:30", PERIOD_NORMAL)
+    )
+    store.async_save.reset_mock()
+    await _next_pass(hass, freezer, room, _dt(2026, 6, 1, 6, 5))
+
+    assert room._preheat_active is True
+    assert room._preheat_in_progress["until"] == _dt(2026, 6, 1, 7, 30)
+    store.async_save.assert_awaited()
+
+
+async def test_no_preheat_while_a_warmer_period_runs(hass, freezer):
+    """Comfort until 22:00, Reduced for 30 min, then Normal: the room is
+    already warmer than Normal, nothing to pre-heat for 22:30."""
+    room = await _preheat_room(
+        hass,
+        freezer,
+        zone_mode=MODE_TIME_PROGRAM,
+        program=_week(
+            ("00:00", PERIOD_REDUCED),
+            ("21:00", PERIOD_COMFORT),
+            ("22:00", PERIOD_REDUCED),
+            ("22:30", PERIOD_NORMAL),
+        ),
+        persons={},
+        periods=[],
+        now=_dt(2026, 6, 1, 21, 50),
+    )
+
+    assert room._preheat_active is False
+    assert not room._preheat_in_progress
+
+
+async def test_disabling_preheat_drops_the_overshoot_watch(hass, freezer):
+    """Pre-heat switched off while an overshoot was watched: the watch
+    ends (it would tune the anticipation on a run that no longer
+    exists), and the store is saved."""
+    room = await _preheat_room(
+        hass,
+        freezer,
+        zone_mode=MODE_TIME_PROGRAM,
+        program=_week(("00:00", PERIOD_REDUCED), ("07:00", PERIOD_NORMAL)),
+        persons={},
+        periods=[],
+        now=_dt(2026, 6, 1, 6, 0),
+    )
+    entry = room._preheat_store_entry()
+    entry["observe"] = {"until": "2026-06-01T08:00:00+00:00", "peak": 20.2}
+    store = room._hass._climate_manager_data.preheat_store
+    store.async_save.reset_mock()
+    room._zone._preheat_enabled = False
+
+    await _next_pass(hass, freezer, room, _dt(2026, 6, 1, 6, 5))
+
+    assert entry["observe"] is None
+    assert not room._preheat_in_progress
+    store.async_save.assert_awaited()
