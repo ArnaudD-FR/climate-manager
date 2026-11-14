@@ -254,3 +254,70 @@ def test_mode_takes_over_at_the_return():
     }
     ctx = _period_ctx([trip], datetime.datetime(2026, 11, 12, 18, 30))
     assert person.evaluate_sync(ctx) is True
+
+
+# ---------------------------------------------------------------------------
+# User mode change and schedule shapes (coverage review 2026-11-14)
+# ---------------------------------------------------------------------------
+
+
+def test_change_mode_logs_and_logs_the_next_presence(caplog):
+    """A mode set from the panel: logged as a user change, and the next
+    evaluation logs the presence even when it did not flip."""
+    import datetime
+
+    person = Person(person_id="person.alice", person_config={"mode": "ha"})
+    person._last_home = True
+
+    with caplog.at_level(logging.INFO, logger=PERSON_LOGGER):
+        person.change_mode("force_present")
+        assert person.evaluate_sync(
+            _period_ctx([], datetime.datetime(2026, 11, 8, 12, 0))
+        )
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert "presence | person=alice mode=ha→force_present reason=user" in (
+        messages
+    )
+    assert "presence | person=alice home=True reason=force_present" in (
+        messages
+    )
+
+
+def test_change_mode_to_an_unknown_mode_is_ignored(caplog):
+    person = Person(person_id="person.alice", person_config={"mode": "ha"})
+    mode = person._mode
+    person._last_home = True
+
+    with caplog.at_level(logging.WARNING, logger=PERSON_LOGGER):
+        person.change_mode("teleported")
+
+    assert person._mode is mode
+    assert person._last_home is True
+    assert "ignoring change_mode" in caplog.text
+
+
+def test_scheduled_mode_skips_odd_shapes_and_slots_without_calendar():
+    """The calendar pre-fetch walks every week: a malformed one (here the
+    inactive week), a malformed day, or a calendar slot without its
+    entity fetch nothing, and today's presence still resolves."""
+    import datetime
+    from unittest.mock import AsyncMock
+
+    config = {
+        "mode": "scheduled",
+        "schedule_type": "even_odd",
+        "schedule_even": "not a week",
+        "schedule_odd": {
+            "sun": [{"start": "00:00", "state": "present"}],
+            "mon": "not a day",
+            "tue": [{"start": "00:00", "state": "calendar"}],
+        },
+    }
+    person = Person(person_id="person.alice", person_config=config)
+    # Sunday of ISO week 45: the odd week.
+    ctx = _period_ctx([], datetime.datetime(2026, 11, 8, 12, 0))
+    ctx.calendar_events = AsyncMock(return_value=[])
+
+    assert person.evaluate_sync(ctx) is True
+    ctx.calendar_events.assert_not_called()
