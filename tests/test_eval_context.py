@@ -507,3 +507,33 @@ async def test_startup_service_missing_keeps_the_events_read_today(
     with caplog.at_level(logging.WARNING):
         assert await ctx.calendar_events(CALENDAR_ENTITY) == [lesson]
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+async def test_non_calendar_entity_not_fetched(hass, caplog):
+    """An entity outside the calendar domain is never passed to
+    calendar.get_events: no event, one warning for all the cycles."""
+    import logging
+
+    from homeassistant.util import dt as dt_util
+
+    calls = async_mock_service(
+        hass,
+        "calendar",
+        "get_events",
+        response={},
+        supports_response=SupportsResponse.ONLY,
+    )
+    warned: set = set()
+    with caplog.at_level(logging.WARNING):
+        for _ in range(2):
+            ctx = EvalContext(
+                now=dt_util.now(),
+                hass=hass,
+                period_temperatures={},
+                _warn_issued=warned,
+            )
+            assert await ctx.calendar_events("sensor.school") == []
+            assert await ctx.calendar_events("sensor.school") == []
+
+    assert not calls
+    assert caplog.text.count("does not start with 'calendar.'") == 1
