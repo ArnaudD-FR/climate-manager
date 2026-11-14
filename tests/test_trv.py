@@ -677,3 +677,68 @@ async def test_is_trv_entity_without_state_uses_registry(hass):
     assert is_trv_entity(hass, trv.entity_id)
     assert not is_trv_entity(hass, boiler.entity_id)
     assert not is_trv_entity(hass, "climate.never_registered")
+
+
+# ---------------------------------------------------------------------------
+# push_off failures (coverage review 2026-11-14)
+# ---------------------------------------------------------------------------
+
+
+def test_supports_hvac_off_false_for_a_missing_entity(hass):
+    assert supports_hvac_off(hass, "climate.gone") is False
+
+
+def _off_capable(hass):
+    hass.states.async_set(
+        CLIMATE_ENTITY,
+        "heat",
+        {"hvac_modes": ["heat", "off"], "temperature": 19.0},
+    )
+    return TRV(hass, CLIMATE_ENTITY, "generic")
+
+
+def _raising(error):
+    calls = []
+
+    async def handler(call):
+        calls.append(call)
+        raise error
+
+    return calls, handler
+
+
+async def test_push_off_still_switches_off_when_the_frost_preset_fails(
+    hass, caplog
+):
+    """The frost setpoint is only for the wake-up: its failure does not
+    keep the valve heating."""
+    trv = _off_capable(hass)
+    _, broken = _raising(RuntimeError("matter timeout"))
+    hass.services.async_register("climate", "set_temperature", broken)
+    hvac_calls = async_mock_service(hass, "climate", "set_hvac_mode")
+
+    await trv.push_off(7.0, MagicMock())
+
+    assert [c.data["hvac_mode"] for c in hvac_calls] == ["off"]
+    assert trv.last_pushed == "off"
+    assert "Failed to pre-set frost temp" in caplog.text
+
+
+async def test_push_off_failure_or_timeout_retried(hass, caplog):
+    """The off command failing (an error, or no answer in time) leaves
+    the valve unmarked, so the next pass sends it again."""
+    trv = _off_capable(hass)
+    async_mock_service(hass, "climate", "set_temperature")
+    for error, message in (
+        (RuntimeError("matter timeout"), "Failed to push OFF"),
+        (TimeoutError(), "timeout | trv="),
+    ):
+        calls, broken = _raising(error)
+        hass.services.async_register("climate", "set_hvac_mode", broken)
+
+        await trv.push_off(7.0, MagicMock())
+        await trv.push_off(7.0, MagicMock())
+
+        assert len(calls) == 2
+        assert trv.last_pushed != "off"
+        assert message in caplog.text
