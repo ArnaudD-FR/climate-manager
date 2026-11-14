@@ -2502,3 +2502,80 @@ async def test_calendar_last_read_carries_over_to_the_next_cycle(hass):
     answer = None
     await coordinator.async_evaluate()
     assert coordinator._persons["person.lucie"]._last_home is False
+
+
+def test_household_period_logged_once_per_change(hass, caplog):
+    """A household absence, then presence, then none: one log line each,
+    nothing while the state holds."""
+    import logging
+
+    coordinator = _make_simple_coordinator(hass)
+    away = {
+        "id": "ski",
+        "kind": "absent",
+        "start": "2026-02-07T08:00",
+        "end": "2026-02-14T18:00",
+        "setback": "frost_protection",
+    }
+    home = {
+        "id": "guests",
+        "kind": "present",
+        "start": "2026-02-14T18:00",
+        "end": "2026-02-15T18:00",
+    }
+    periods = [away, home]
+
+    def at(day, hour):
+        return datetime.datetime(2026, 2, day, hour, 0)
+
+    with caplog.at_level(logging.INFO):
+        for now in (at(10, 12), at(11, 12), at(14, 20), at(15, 20)):
+            coordinator._log_household_presence(periods, now)
+
+    assert [m for m in caplog.messages if "household" in m] == [
+        "presence | household home=False reason=absent_period"
+        " setback=frost_protection",
+        "presence | household home=True reason=present_period",
+        "presence | household period ended",
+    ]
+
+
+async def test_ha_tracking_without_tracker_notifies_until_fixed(hass):
+    """A person on HA home tracking without a device tracker: a
+    notification, shown again if dismissed while still unfixed, and
+    removed once a tracker is linked or the mode changes."""
+    from homeassistant.setup import async_setup_component
+
+    await async_setup_component(hass, "persistent_notification", {})
+    coordinator = _make_simple_coordinator(hass)
+    notif_id = f"{DOMAIN}_ha_no_tracker_person_alice"
+    config = {"persons": {"person.alice": {"mode": "ha"}}}
+    hass.states.async_set("person.alice", "unknown", {"friendly_name": "Alice"})
+
+    coordinator._check_ha_tracker_warnings(config)
+    notifications = hass.data["persistent_notification"]
+    assert "**Alice**" in notifications[notif_id]["message"]
+
+    # Dismissed by the user, still no tracker: back at the next tick.
+    notifications.pop(notif_id)
+    coordinator._check_ha_tracker_warnings(config)
+    assert notif_id in notifications
+
+    # A tracker linked: dismissed at once by the state watcher.
+    hass.states.async_set(
+        "person.alice",
+        "home",
+        {"friendly_name": "Alice", "device_trackers": ["device_tracker.p"]},
+    )
+    await hass.async_block_till_done()
+    assert notif_id not in notifications
+    assert notif_id not in coordinator._ha_tracker_listeners
+
+    # Tracker gone again, then the mode changed: no notification left.
+    hass.states.async_set("person.alice", "unknown", {})
+    coordinator._check_ha_tracker_warnings(config)
+    assert notif_id in notifications
+    coordinator._check_ha_tracker_warnings(
+        {"persons": {"person.alice": {"mode": "scheduled"}}}
+    )
+    assert notif_id not in notifications
