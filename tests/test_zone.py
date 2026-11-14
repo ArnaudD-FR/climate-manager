@@ -292,3 +292,75 @@ async def test_presence_zone_in_a_reduced_absence_keeps_reduced():
         MODE_TIME_PROGRAM_PRESENCES,
     )
     assert period == "reduced"
+
+
+# ---------------------------------------------------------------------------
+# Failures and user mode changes (coverage review 2026-11-14)
+# ---------------------------------------------------------------------------
+
+
+def _ctx(now):
+    return EvalContext(
+        now=now,
+        hass=None,
+        period_temperatures=dict(DEFAULT_PERIOD_TEMPERATURES),
+    )
+
+
+def _room(fail=False):
+    room = MagicMock()
+    room.apply_setpoint = AsyncMock(
+        side_effect=RuntimeError("valve gone") if fail else None
+    )
+    room.assigned_persons = []
+    return room
+
+
+async def test_failing_room_does_not_stop_the_others(caplog):
+    zone = Zone(zone_id="zone_main", time_program=_PROGRAM)
+    broken, fine = _room(fail=True), _room()
+    zone._rooms = [broken, fine]
+
+    with caplog.at_level(logging.WARNING, logger=ZONE_LOGGER):
+        await zone.evaluate(_ctx(datetime.datetime(2026, 11, 8, 18, 0)))
+
+    fine.apply_setpoint.assert_awaited_once()
+    assert "Room push failed in zone zone_main" in caplog.text
+
+
+async def test_unknown_period_pushes_no_setpoint(caplog):
+    """A program period without a temperature (a removed level): logged,
+    and the rooms keep their setpoint."""
+    program = {day: [{"start": "00:00", "mode": "away"}] for day in _DAYS}
+    zone = Zone(zone_id="zone_main", time_program=program)
+    room = _room()
+    zone._rooms = [room]
+
+    with caplog.at_level(logging.WARNING, logger=ZONE_LOGGER):
+        await zone.evaluate(_ctx(datetime.datetime(2026, 11, 8, 18, 0)))
+
+    room.apply_setpoint.assert_not_called()
+    assert "Unknown period 'away' in zone zone_main" in caplog.text
+
+
+def test_change_mode_unknown_is_ignored(caplog):
+    zone = Zone(zone_id="zone_main", time_program=_PROGRAM)
+    mode = zone._mode
+
+    with caplog.at_level(logging.WARNING, logger=ZONE_LOGGER):
+        zone.change_mode("holiday")
+
+    assert zone._mode is mode
+    assert "ignoring change_mode" in caplog.text
+
+
+def test_change_mode_before_any_evaluation_logs_nothing(caplog):
+    """No period yet: the new mode applies silently, the first evaluation
+    logs it."""
+    zone = Zone(zone_id="zone_main", time_program=_PROGRAM)
+
+    with caplog.at_level(logging.INFO, logger=ZONE_LOGGER):
+        zone.change_mode(MODE_TIME_PROGRAM_PRESENCES)
+
+    assert zone._mode.mode_name == MODE_TIME_PROGRAM_PRESENCES
+    assert not caplog.records
