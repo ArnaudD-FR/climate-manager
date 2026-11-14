@@ -749,8 +749,6 @@ def validate_daily_program(
 
     # Period-level validation for each day
     for day, periods in daily_program.items():
-        if day not in ALL_DAYS:
-            continue
         starts_seen: set[str] = set()
         for i, period in enumerate(periods):
             if "start" not in period:
