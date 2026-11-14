@@ -120,10 +120,10 @@ async def test_tado_valve_offset_seeded_from_sensor_after_restart(
     await hass.async_block_till_done()
 
     assert len(offset_calls) == 1
-    assert offset_calls[0].data == {"device_id": valve.id, "offset": -1.9}
-    assert coordinator.aligner.last_offset[valve.id] == -1.9
+    assert offset_calls[0].data == {"device_id": valve.id, "offset": -1.5}
+    assert coordinator.aligner.last_offset[valve.id] == -1.5
     assert any(
         m.startswith(f"align | room={area.id} trv=Vanne bureau")
-        and "offset=-1.2→-1.9 threshold=0.5" in m
+        and "offset=-1.2→-1.5 threshold=0.5" in m
         for m in caplog.messages
     )

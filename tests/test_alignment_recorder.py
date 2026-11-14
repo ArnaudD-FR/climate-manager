@@ -37,7 +37,7 @@ async def test_seeded_from_recorder_after_restart(hass, fake, freezer):
     aligner, config = _aligner(hass)
     await aligner.align_room(config, "office")
 
-    assert fake.writes == [(f"dev_{TRV}", -1.0)]
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
 
 
 async def test_recorded_setpoint_change_still_settles(hass, fake, freezer):
@@ -58,7 +58,7 @@ async def test_recorded_setpoint_change_still_settles(hass, fake, freezer):
 
     freezer.tick(timedelta(minutes=60))
     await aligner.align_room(config, "office")
-    assert fake.writes == [(f"dev_{TRV}", -1.0)]
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
 
 
 async def test_recorded_trv_ramp_not_corrected(hass, fake, freezer):
@@ -92,7 +92,7 @@ async def test_not_seeded_across_a_preheat(hass, fake, freezer):
     assert fake.writes == []
     freezer.tick(timedelta(minutes=125))
     await aligner.align_room(config, "office")
-    assert fake.writes == [(f"dev_{TRV}", -1.0)]
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
 
 
 async def test_not_seeded_before_last_write(hass, fake, freezer):
@@ -114,7 +114,7 @@ async def test_not_seeded_before_last_write(hass, fake, freezer):
 
     freezer.tick(timedelta(minutes=120))
     await aligner.align_room(config, "office")
-    assert fake.writes == [(f"dev_{TRV}", -1.0)]
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
 
 
 async def test_not_seeded_before_persisted_write(
@@ -147,4 +147,4 @@ async def test_not_seeded_before_persisted_write(
 
     freezer.tick(timedelta(minutes=120))
     await aligner.align_room(config, "office")
-    assert fake.writes == [(f"dev_{TRV}", -1.8)]
+    assert fake.writes == [(f"dev_{TRV}", -1.3)]

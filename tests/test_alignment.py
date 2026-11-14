@@ -93,9 +93,11 @@ async def test_offset_written_logged_and_remembered(
 
     await _steady(aligner, config, freezer)
 
-    assert fake.writes == [(f"dev_{TRV}", -0.8)]
-    assert aligner.last_offset == {f"dev_{TRV}": -0.8}
+    # Half the gap is written; the gap measured is remembered.
+    assert fake.writes == [(f"dev_{TRV}", -0.4)]
+    assert aligner.last_offset == {f"dev_{TRV}": -0.4}
     assert aligner.last_delta == {f"dev_{TRV}": -0.8}
+    assert any("delta=-0.8 offset=+0.0→-0.4" in m for m in caplog.messages)
     assert f"dev_{TRV}" in aligner.last_changed
     assert any(
         m.startswith("align | room=office trv=climate.fake_trv")
@@ -136,7 +138,7 @@ async def test_waits_for_steady_readings(hass, fake, freezer):
 
     freezer.tick(timedelta(minutes=1))
     await aligner.align_room(config, "office")
-    assert fake.writes == [(f"dev_{TRV}", -1.0)]
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
 
 
 async def test_no_alignment_while_preheating(hass, fake, freezer):
@@ -157,7 +159,7 @@ async def test_no_alignment_while_preheating(hass, fake, freezer):
     assert fake.writes == []
     freezer.tick(STEADY)
     await aligner.align_room(config, "office")
-    assert fake.writes == [(f"dev_{TRV}", -1.4)]
+    assert fake.writes == [(f"dev_{TRV}", -0.7)]
 
 
 @pytest.mark.parametrize(
@@ -191,7 +193,7 @@ async def test_regulation_cycles_averaged(hass, fake, freezer):
         if minute < 180:
             freezer.tick(timedelta(minutes=15))
 
-    assert fake.writes == [(f"dev_{TRV}", -0.9)]
+    assert fake.writes == [(f"dev_{TRV}", -0.4)]
 
 
 @pytest.mark.freeze_time(_START)
@@ -218,7 +220,7 @@ async def test_extra_readings_do_not_weigh_more(hass, fake, freezer):
     freezer.move_to(_START + timedelta(minutes=150))
     await aligner.align_room(config, "office")
 
-    assert fake.writes == [(f"dev_{TRV}", -0.6)]
+    assert fake.writes == [(f"dev_{TRV}", -0.3)]
 
 
 def _set_regulating(hass, trv_temp, sensor_temp, setpoint):
@@ -246,7 +248,7 @@ async def test_waits_after_setpoint_change(hass, fake, freezer):
 
     freezer.tick(timedelta(minutes=1))
     await aligner.align_room(config, "office")
-    assert fake.writes == [(f"dev_{TRV}", -1.0)]
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
 
 
 @pytest.mark.parametrize(
@@ -275,7 +277,9 @@ async def test_measured_while_the_trv_regulates(
 
     await _steady(aligner, config, freezer)
 
-    assert fake.writes == [(f"dev_{TRV}", round(sensor_temp - trv_temp, 1))]
+    assert fake.writes == [
+        (f"dev_{TRV}", round((sensor_temp - trv_temp) / 2, 1))
+    ]
 
 
 @pytest.mark.parametrize(
@@ -345,7 +349,7 @@ async def test_aligned_after_preheat_release(hass, fake, freezer):
     assert fake.writes == []
     freezer.tick(timedelta(minutes=1))
     await aligner.align_room(config, "office")
-    assert fake.writes == [(f"dev_{TRV}", -0.6)]
+    assert fake.writes == [(f"dev_{TRV}", -0.3)]
 
 
 async def test_waits_for_trv_to_settle_after_write(hass, fake, freezer):
@@ -357,22 +361,64 @@ async def test_waits_for_trv_to_settle_after_write(hass, fake, freezer):
     # Same stale reading 6 min later: not corrected again.
     freezer.tick(timedelta(minutes=6))
     await aligner.align_room(config, "office")
-    assert fake.writes == [(f"dev_{TRV}", -1.0)]
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
 
-    # Settled on a still too high reading: accumulates on -1.0.
+    # Settled on a still too high reading: accumulates on -0.5, half the gap.
     _set(hass, 19.6, 19.0)
     await _steady(aligner, config, freezer)
-    assert fake.writes[-1] == (f"dev_{TRV}", -1.6)
+    assert fake.writes[-1] == (f"dev_{TRV}", -0.8)
 
 
 async def test_starts_from_reported_offset_then_clamps(hass, fake, freezer):
-    fake.reported = 4.0
+    # 4.6 + 2.0 / 2 = 5.6: clamped.
+    fake.reported = 4.6
     aligner, config = _aligner(hass)
     _set(hass, 18.0, 20.0)
 
     await _steady(aligner, config, freezer)
 
     assert fake.writes == [(f"dev_{TRV}", 5.0)]
+
+
+async def test_half_gap_converges_within_threshold(hass, fake, freezer):
+    """Each write corrects half the gap; the next settled window corrects
+    the rest, until the gap is within the threshold."""
+    aligner, config = _aligner(hass)
+    _set(hass, 21.0, 19.0)
+    await _steady(aligner, config, freezer)
+    assert fake.writes == [(f"dev_{TRV}", -1.0)]
+
+    # The TRV now reads 1.0 lower: half the gap left.
+    _set(hass, 20.0, 19.0)
+    await _steady(aligner, config, freezer)
+    assert fake.writes[-1] == (f"dev_{TRV}", -1.5)
+
+    # 0.5 left: within the threshold, not written.
+    _set(hass, 19.5, 19.0)
+    await _steady(aligner, config, freezer)
+    assert len(fake.writes) == 2
+
+
+async def test_swing_moves_the_offset_half_as_much(hass, fake, freezer):
+    """A gap that swings back and forth (parents' room, 2026-11-09 to 13)
+    moves the offset by half of it each way."""
+    aligner, config = _aligner(hass)
+    _set(hass, 20.0, 19.0)
+    await _steady(aligner, config, freezer)
+    _set(hass, 19.0, 20.0)
+    await _steady(aligner, config, freezer)
+
+    assert fake.writes == [(f"dev_{TRV}", -0.5), (f"dev_{TRV}", 0.0)]
+
+
+async def test_gap_just_above_threshold_written(hass, fake, freezer):
+    """A gap just above the threshold still moves the offset: half of
+    0.6 is 0.3."""
+    aligner, config = _aligner(hass)
+    _set(hass, 20.0, 20.6)
+    await _steady(aligner, config, freezer)
+
+    assert fake.writes == [(f"dev_{TRV}", 0.3)]
 
 
 async def test_unchanged_offset_not_written(hass, fake, freezer):
@@ -414,13 +460,13 @@ async def test_failed_write_waits_min_interval(hass, fake, freezer, caplog):
     await _steady(aligner, config, freezer)
     freezer.tick(60)
     await aligner.align_room(config, "office")
-    assert attempts == [-1.0]
+    assert attempts == [-0.5]
     assert aligner.last_offset == {}
     assert "ValueError('rejected')" in caplog.text
 
     freezer.tick(241)
     await aligner.align_room(config, "office")
-    assert attempts == [-1.0, -1.0]
+    assert attempts == [-0.5, -0.5]
 
 
 async def test_write_persisted(hass, fake, freezer, hass_storage):
@@ -436,7 +482,7 @@ async def test_write_persisted(hass, fake, freezer, hass_storage):
     written = hass_storage[ALIGNMENT_STORE_KEY]["data"]["targets"]
     assert written == {
         f"dev_{TRV}": {
-            "offset": -1.0,
+            "offset": -0.5,
             "changed": aligner.last_changed[f"dev_{TRV}"],
             "delta": -1.0,
         }
@@ -465,4 +511,4 @@ async def test_persisted_write_is_the_base(hass, fake, freezer, hass_storage):
 
     await _steady(aligner, config, freezer)
 
-    assert fake.writes == [(f"dev_{TRV}", -1.8)]
+    assert fake.writes == [(f"dev_{TRV}", -1.3)]

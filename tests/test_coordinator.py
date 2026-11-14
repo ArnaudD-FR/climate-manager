@@ -1546,8 +1546,8 @@ async def test_alignment_delta_above_threshold_one_offset_call(hass, freezer):
         f"got {len(offset_calls)}"
     )
     applied_offset = offset_calls[0].data.get("offset")
-    assert applied_offset == pytest.approx(1.5), (
-        f"new_offset = existing(0.5) + delta(1.0) = 1.5; got {applied_offset}"
+    assert applied_offset == pytest.approx(1.0), (
+        f"new_offset = existing(0.5) + delta(1.0) / 2 = 1.0; got {applied_offset}"
     )
     assert offset_calls[0].data["device_id"] == valve_id
 
@@ -2319,7 +2319,7 @@ async def test_align_for_room_mapped_reads_matter_temp(hass, freezer):
     await hass.async_block_till_done()
 
     assert [c.data for c in offset_calls] == [
-        {"device_id": valve_id, "offset": 0.6}
+        {"device_id": valve_id, "offset": 0.3}
     ]
 
 
@@ -2363,7 +2363,7 @@ async def test_align_for_room_unmapped_tado_reads_zone_entity(hass, freezer):
     await _evaluate_steady(hass, coordinator, freezer)
 
     assert [c.data for c in offset_calls] == [
-        {"device_id": valve_id, "offset": 3.0}
+        {"device_id": valve_id, "offset": 1.5}
     ]
 
 

@@ -417,16 +417,22 @@ write only at its next poll, so a restart 4 min after a write (Lucie's room,
 Without history (recorder not loaded, entity excluded) the window fills from the
 passes. The manifest lists `recorder` in `after_dependencies`. After a write the
 TRV readings start over, so the next correction waits for the TRV to settle on
-its new offset. An offset that does not change (at the clamp) is not written. At
-most one write attempt per target every 5 min, failures included (cloud API
-quotas; with Tado X each write also triggers a refresh). Each write logs
+its new offset. Each write corrects half the gap (`_CORRECTION_GAIN`); the next
+settled window corrects the rest while it holds, until the gap is within the
+threshold. The full gap chased the daily swing of the parents' room (the TRV
+reading 0.3–0.7 °C under the room): 8 writes in 5 days between −3.7 and −0.4,
+the room above 20.5 °C up to 76 % of the time (2026-11-09 to 13). An offset that
+does not change (at the clamp) is not written. At most one write attempt per
+target every 5 min, failures included (cloud API quotas; with Tado X each write
+also triggers a refresh). Each write logs
 `align | room=… trv=… sensor=… trv=… delta=… offset=a→b threshold=…`. Offsets
 are remembered per target (`last_offset`, `last_changed`, `last_delta`, keyed by
 device or entity) and persisted; a correction starts from the offset last
-written, or from the one the vendor reports when none was. The periodic pass
-runs every tick; a state listener on each target's temperature source
-(`watched_entities`, refreshed when that set changes) also aligns the room as
-soon as a new reading arrives.
+written, or from the one the vendor reports when none was; `last_delta` is the
+gap measured, twice the change written. The periodic pass runs every tick; a
+state listener on each target's temperature source (`watched_entities`,
+refreshed when that set changes) also aligns the room as soon as a new reading
+arrives.
 
 ---
 

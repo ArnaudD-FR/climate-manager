@@ -41,6 +41,10 @@ offset. This module owns the brand-neutral part:
   for the TRV to settle on its new offset;
 - at most one write attempt per target every _ALIGNMENT_MIN_INTERVAL
   (cloud API quotas), failed attempts included;
+- only half the gap is corrected per write (_CORRECTION_GAIN): the next
+  window corrects the rest if it holds. The full gap chased the daily
+  swing of the parents' room: 8 writes in 5 days between -3.7 and -0.4,
+  the room above 20.5 °C up to 76 % of the time (2026-11-09 to 13);
 - the new offset accumulates on the last one written (persisted), or on
   the one the vendor reports when none was written yet, clamped to ±_OFFSET_CLAMP; nothing is
   written when it does not change (at the clamp);
@@ -99,6 +103,12 @@ _IDLE_MARGIN = 1.0
 # 2026-11-08), then back to -3.0 within a day. A TRV reading above its
 # setpoint keeps the valve shut whatever the room: still corrected.
 _SATURATED_MARGIN = 1.0
+# Share of the gap corrected per write: the next window corrects the rest
+# if it holds. The full gap chased the daily swing of the parents' room
+# (TRV reading 0.3-0.7 °C under the room): 8 writes in 5 days between -3.7
+# and -0.4, the room above 20.5 °C up to 76 % of the time (2026-11-09 to
+# 13).
+_CORRECTION_GAIN = 0.5
 # History read when seeding: the window and the setpoint age.
 _SEED_SPAN = max(_STABLE_WINDOW, _SETPOINT_SETTLE)
 # What was written per target, kept across restarts.
@@ -497,7 +507,11 @@ class SensorAligner:
         if existing is None:
             existing = 0.0
         new_offset = round(
-            max(-_OFFSET_CLAMP, min(_OFFSET_CLAMP, existing + delta)), 1
+            max(
+                -_OFFSET_CLAMP,
+                min(_OFFSET_CLAMP, existing + _CORRECTION_GAIN * delta),
+            ),
+            1,
         )
         if new_offset == round(existing, 1):
             return
