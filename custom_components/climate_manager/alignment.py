@@ -19,7 +19,10 @@ offset. This module owns the brand-neutral part:
   held wide open (the room more than _SATURATED_MARGIN below its setpoint,
   the TRV reading below it too): the reading changes nothing then, and
   next to a radiator at full power the TRV reads higher than while
-  regulating;
+  regulating; and a TRV cycling instead of modulating (its mean reading
+  more than _REGULATING_MARGIN above its setpoint): the reading follows
+  the valve, not the offset, and aligning it winds the offset down to
+  the clamp while the room is at its setpoint;
 - and only in settled conditions: the TRV setpoint unchanged for
   _SETPOINT_SETTLE (the window lies under the current setpoint), and
   neither reading drifting: the means of the two halves of the window
@@ -103,11 +106,20 @@ _IDLE_MARGIN = 1.0
 # 2026-11-08), then back to -3.0 within a day. A TRV reading above its
 # setpoint keeps the valve shut whatever the room: still corrected.
 _SATURATED_MARGIN = 1.0
+# A TRV whose mean reading stays more than _REGULATING_MARGIN (°C) above its
+# setpoint is not regulating but cycling: its valve opens when the reading
+# falls, and the reading then climbs next to the hot radiator (19.3 → 22.5 °C
+# for a 20 °C room). Its mean reads 0.4-1.7 °C over the setpoint whatever the
+# offset, with the room at the setpoint: each window lowered the offset, down
+# to the -5.0 clamp (parents' room, 2026-11-19 to 20; the dining room and the
+# office every morning from 2026-11-23, room within ±0.2 °C of the setpoint).
+# A TRV that modulates reads within 0.3 °C of its setpoint.
+_REGULATING_MARGIN = 0.3
 # Share of the gap corrected per write: the next window corrects the rest
 # if it holds. The full gap chased the daily swing of the parents' room
 # (TRV reading 0.3-0.7 °C under the room): 8 writes in 5 days between -3.7
 # and -0.4, the room above 20.5 °C up to 76 % of the time (2026-11-09 to
-# 13).
+# 13). That swing was the cycling above, not a real gap.
 _CORRECTION_GAIN = 0.5
 # History read when seeding: the window and the setpoint age.
 _SEED_SPAN = max(_STABLE_WINDOW, _SETPOINT_SETTLE)
@@ -232,6 +244,15 @@ def _saturated(state: State, room_temp: float, trv_temp: float) -> bool:
     return (
         room_temp < setpoint - _SATURATED_MARGIN - 1e-9 and trv_temp < setpoint
     )
+
+
+def _cycling(state: State, trv_temp: float) -> bool:
+    """True when the TRV mean reading is more than _REGULATING_MARGIN above
+    its setpoint: its valve cycles instead of modulating."""
+    setpoint = state.attributes.get("temperature")
+    if not isinstance(setpoint, (int, float)):
+        return False
+    return trv_temp > setpoint + _REGULATING_MARGIN + 1e-9
 
 
 def _float_state(hass: HomeAssistant, entity_id: str | None) -> float | None:
@@ -494,8 +515,10 @@ class SensorAligner:
             return
         sensor_temp = sum(sensor_window) / 2
         trv_temp = sum(trv_window) / 2
-        if _idle(state, sensor_temp) or _saturated(
-            state, sensor_temp, trv_temp
+        if (
+            _idle(state, sensor_temp)
+            or _saturated(state, sensor_temp, trv_temp)
+            or _cycling(state, trv_temp)
         ):
             return
 

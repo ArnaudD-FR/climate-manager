@@ -2266,8 +2266,8 @@ async def test_unmapped_matter_entity_gets_setpoint(hass):
 async def test_align_for_room_mapped_reads_matter_temp(hass, freezer):
     """D-04: for a mapped room the offset is computed on the Matter entity.
 
-    tado_x reads 18.0 (cloud), the paired Matter valve 20.4, the sensor
-    21.0: the offset follows the Matter delta (+0.6), not the cloud one.
+    tado_x reads 18.0 (cloud), the paired Matter valve 20.3, the sensor
+    20.9: the offset follows the Matter delta (+0.6), not the cloud one.
     """
     from homeassistant.helpers import entity_registry as er
 
@@ -2286,9 +2286,9 @@ async def test_align_for_room_mapped_reads_matter_temp(hass, freezer):
     hass.states.async_set(
         matter_eid,
         "heat",
-        {"temperature": 20.0, "current_temperature": 20.4},
+        {"temperature": 20.0, "current_temperature": 20.3},
     )
-    hass.states.async_set(sensor_eid, "21.0")
+    hass.states.async_set(sensor_eid, "20.9")
 
     async_mock_service(hass, "climate", "set_hvac_mode")
     async_mock_service(hass, "climate", "set_temperature")

@@ -255,23 +255,20 @@ async def test_waits_after_setpoint_change(hass, fake, freezer):
     ("trv_temp", "sensor_temp", "setpoint"),
     [
         # Regulating around its setpoint.
-        (20.4, 19.7, 20.0),
-        # Valve closed on a radiator still warming its TRV (Lucie's room,
-        # 2026-10-23: 21.1 against 19.0 for an hour).
-        (21.1, 19.0, 20.0),
+        (20.3, 19.7, 20.0),
+        # Salon, 2026-11-22 to 25: reading up to the margin above its
+        # setpoint, the room 0.4 °C below it.
+        (20.3, 19.6, 20.0),
         # Reading low while regulating: the room ends up above its
         # setpoint, within _IDLE_MARGIN.
         (20.0, 21.0, 20.0),
-        # Room far below its setpoint, but the TRV reads above it and
-        # keeps the valve shut.
-        (20.5, 18.5, 20.0),
     ],
 )
 async def test_measured_while_the_trv_regulates(
     hass, fake, freezer, trv_temp, sensor_temp, setpoint
 ):
-    """Every steady gap is corrected while the reading drives the valve,
-    not only the one seen at the setpoint."""
+    """Every steady gap is corrected while the reading stays within
+    _REGULATING_MARGIN above the setpoint, not only the one seen at it."""
     aligner, config = _aligner(hass)
     _set_regulating(hass, trv_temp, sensor_temp, setpoint)
 
@@ -280,6 +277,36 @@ async def test_measured_while_the_trv_regulates(
     assert fake.writes == [
         (f"dev_{TRV}", round((sensor_temp - trv_temp) / 2, 1))
     ]
+
+
+@pytest.mark.parametrize(
+    ("trv_temp", "sensor_temp", "setpoint"),
+    [
+        # Parents' room, 2026-11-19: valve cycling, mean reading 1.5 °C
+        # above the setpoint, the room at it. Each window lowered the
+        # offset, down to the clamp.
+        (21.5, 20.0, 20.0),
+        # Dining room, 2026-11-23: mean reading 0.6 °C above the setpoint.
+        (20.6, 20.0, 20.0),
+        # Valve closed on a radiator still warming its TRV (Lucie's room,
+        # 2026-10-23: 21.1 against 19.0 for an hour).
+        (21.1, 19.0, 20.0),
+        # Room far below its setpoint, but the TRV reads above it and
+        # keeps the valve shut.
+        (20.5, 18.5, 20.0),
+    ],
+)
+async def test_cycling_trv_not_measured(
+    hass, fake, freezer, trv_temp, sensor_temp, setpoint
+):
+    """A mean reading more than _REGULATING_MARGIN above the setpoint
+    follows the valve cycles, not the offset: nothing is written."""
+    aligner, config = _aligner(hass)
+    _set_regulating(hass, trv_temp, sensor_temp, setpoint)
+
+    await _steady(aligner, config, freezer)
+
+    assert fake.writes == []
 
 
 @pytest.mark.parametrize(
@@ -342,7 +369,7 @@ async def test_aligned_after_preheat_release(hass, fake, freezer):
     assert fake.writes == []
 
     room.preheat_boosting = False
-    _set_regulating(hass, 20.4, 19.8, 20.0)
+    _set_regulating(hass, 20.3, 19.7, 20.0)
     await aligner.align_room(config, "office")
     freezer.tick(STEADY - timedelta(minutes=1))
     await aligner.align_room(config, "office")
