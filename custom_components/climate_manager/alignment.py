@@ -31,6 +31,10 @@ offset. This module owns the brand-neutral part:
   within _STABLE_TOLERANCE, for the sensor and for the TRV. A TRV next
   to a radiator heating up or cooling down, or in the sun, drifts away
   from the room: correcting that gap winds the offset up to the clamp.
+  Readings moving together are measured too: the gap's half means within
+  _STABLE_TOLERANCE while the room moves less than _PARALLEL_MAX_SLOPE
+  per hour. Faster, the TRV leads the room next to its radiator and the
+  gap measured is biased;
   No alignment while a pre-heat boosts (room.py): the valve held wide
   open drives the TRV far from the room: the window starts after the
   boost (its readings are dropped, never seeded). Its release changes
@@ -93,6 +97,15 @@ _ALIGNMENT_MIN_INTERVAL = timedelta(minutes=5)
 _STABLE_WINDOW = timedelta(minutes=120)
 _SETPOINT_SETTLE = _STABLE_WINDOW
 _STABLE_TOLERANCE = 0.2
+# Readings moving together (the gap between them within _STABLE_TOLERANCE
+# over the window) are measured while the room moves less than this (°C
+# per hour, the half means being an hour apart). Stable windows are
+# common, but their gap is mostly within the threshold; parallel ones add
+# 15-140 % of measurable time per room. Under 0.3 °C/h their gap matched
+# the stable one within 0.15 °C (2026-11-18 to 28); at 0.3-1 °C/h the TRV
+# leads the room next to its radiator and the gap was off by up to 1.2 °C
+# (Lucie, Thomas).
+_PARALLEL_MAX_SLOPE = 0.3
 # A room more than _IDLE_MARGIN (°C) above the TRV setpoint keeps the valve
 # shut: the reading regulates nothing, and next to a cold radiator it reads
 # lower than while heating. Aligned at night on a cold radiator, the salon
@@ -227,6 +240,19 @@ def _setpoint_since(states: list[State]) -> tuple[tuple, datetime]:
 def _level(window: tuple[float, float]) -> bool:
     """True when the two half-window means are within _STABLE_TOLERANCE."""
     return abs(window[1] - window[0]) <= _STABLE_TOLERANCE + 1e-9
+
+
+def _parallel(
+    sensor_window: tuple[float, float], trv_window: tuple[float, float]
+) -> bool:
+    """True when both readings move together: the gap between them steady
+    over the window, the room moving less than _PARALLEL_MAX_SLOPE."""
+    gaps = (
+        sensor_window[0] - trv_window[0],
+        sensor_window[1] - trv_window[1],
+    )
+    slope = abs(sensor_window[1] - sensor_window[0])
+    return _level(gaps) and slope < _PARALLEL_MAX_SLOPE
 
 
 def _idle(state: State, room_temp: float, heating: bool | None) -> bool:
@@ -526,7 +552,8 @@ class SensorAligner:
         settled = self._settled(state, now)
         if not settled or sensor_window is None or trv_window is None:
             return
-        if not (_level(sensor_window) and _level(trv_window)):
+        steady = _level(sensor_window) and _level(trv_window)
+        if not (steady or _parallel(sensor_window, trv_window)):
             return
         sensor_temp = sum(sensor_window) / 2
         trv_temp = sum(trv_window) / 2

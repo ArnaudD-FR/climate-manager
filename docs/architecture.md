@@ -413,36 +413,42 @@ measured: the TRV mode and setpoint unchanged for 120 min (the window lies under
 the current setpoint), and neither reading drifting — the means of the two hours
 of the window within 0.2 °C, for the sensor and for the TRV. A radiator heating
 up or cooling down, or the sun on a TRV, makes the TRV drift away from the room:
-correcting that gap would wind the offset up to the clamp. No alignment (nor
-readings recorded) while a pre-heat boosts (`Room.preheat_boosting`, measuring
-included until the boost is released): the valve held wide open drives the TRV
-far from the room; the window starts after the boost. Its release changes the
-setpoint, which restarts the settle time. The window and the setpoint age are
-seeded once per entity from the recorder (the last 120 min, every update: a TRV
-reading is an attribute), so a restart does not wait for a new window. A TRV's
-readings are seeded only from its last offset write — the one persisted in
-`climate_manager_alignment`, or the last change of the vendor's offset entity
-(`offset_entity_id`, the Tado X `temperature_offset` sensor) when later, a
-change made elsewhere: a restart right after a write must not correct the same
-gap twice. The persisted time matters: Tado X reported a write only at its next
-poll, so a restart 4 min after a write (Lucie's room, 2026-10-24) seeded the
-readings of before it and corrected the gap again. Without history (recorder not
-loaded, entity excluded) the window fills from the passes. The manifest lists
-`recorder` in `after_dependencies`. After a write the TRV readings start over,
-so the next correction waits for the TRV to settle on its new offset. Each write
-corrects half the gap (`_CORRECTION_GAIN`); the next settled window corrects the
-rest while it holds, until the gap is within the threshold. The full gap chased
-the daily swing of the parents' room (the TRV reading 0.3–0.7 °C under the
-room): 8 writes in 5 days between −3.7 and −0.4, the room above 20.5 °C up to 76
-% of the time (2026-11-09 to 13); that swing was the valve cycling above. An
-offset that does not change (at the clamp) is not written. At most one write
-attempt per target every 5 min, failures included (cloud API quotas; with Tado X
-each write also triggers a refresh). Each write logs
-`align | room=… trv=… sensor=… trv=… delta=… offset=a→b threshold=…`. Offsets
-are remembered per target (`last_offset`, `last_changed`, `last_delta`, keyed by
-device or entity) and persisted; a correction starts from the offset last
-written, or from the one the vendor reports when none was; `last_delta` is the
-gap measured, twice the change written. The periodic pass runs every tick; a
+correcting that gap would wind the offset up to the clamp. Readings moving
+together are measured too: the gap between them steady within 0.2 °C over the
+window while the room moves less than 0.3 °C/h (`_PARALLEL_MAX_SLOPE`). Stable
+windows are common but their gap is mostly within the threshold; parallel ones
+add 15–140 % of measurable time per room, and under 0.3 °C/h their gap matched
+the stable one within 0.15 °C (2026-11-18 to 28). Faster, the TRV leads the room
+next to its radiator: at 0.3–1 °C/h the gap was off by up to 1.2 °C (Lucie,
+Thomas). No alignment (nor readings recorded) while a pre-heat boosts
+(`Room.preheat_boosting`, measuring included until the boost is released): the
+valve held wide open drives the TRV far from the room; the window starts after
+the boost. Its release changes the setpoint, which restarts the settle time. The
+window and the setpoint age are seeded once per entity from the recorder (the
+last 120 min, every update: a TRV reading is an attribute), so a restart does
+not wait for a new window. A TRV's readings are seeded only from its last offset
+write — the one persisted in `climate_manager_alignment`, or the last change of
+the vendor's offset entity (`offset_entity_id`, the Tado X `temperature_offset`
+sensor) when later, a change made elsewhere: a restart right after a write must
+not correct the same gap twice. The persisted time matters: Tado X reported a
+write only at its next poll, so a restart 4 min after a write (Lucie's room,
+2026-10-24) seeded the readings of before it and corrected the gap again.
+Without history (recorder not loaded, entity excluded) the window fills from the
+passes. The manifest lists `recorder` in `after_dependencies`. After a write the
+TRV readings start over, so the next correction waits for the TRV to settle on
+its new offset. Each write corrects half the gap (`_CORRECTION_GAIN`); the next
+settled window corrects the rest while it holds, until the gap is within the
+threshold. The full gap chased the daily swing of the parents' room (the TRV
+reading 0.3–0.7 °C under the room): 8 writes in 5 days between −3.7 and −0.4,
+the room above 20.5 °C up to 76 % of the time (2026-11-09 to 13); that swing was
+the valve cycling above. An offset that does not change (at the clamp) is not
+written. At most one write attempt per target every 5 min, failures included
+(cloud API quotas; with Tado X each write also triggers a refresh). Each write
+logs `align | room=… trv=… sensor=… trv=… delta=… offset=a→b threshold=…`.
+Offsets are remembered per target (`last_offset`, `last_changed`, `last_delta`,
+keyed by device or entity) and persisted; a correction starts from the offset
+last written, or from the one the vendor reports when none was; `last_delta` is
+the gap measured, twice the change written. The periodic pass runs every tick; a
 state listener on each target's temperature source (`watched_entities`,
 refreshed when that set changes) also aligns the room as soon as a new reading
 arrives.

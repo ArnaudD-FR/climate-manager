@@ -183,6 +183,51 @@ async def test_moving_reading_nothing_written(
     assert fake.writes == []
 
 
+async def _ramp(aligner, config, freezer, hass, trv_temps, sensor_temps):
+    """One reading per hour, aligned after the last one (window covered)."""
+    for i, (trv_temp, sensor_temp) in enumerate(
+        zip(trv_temps, sensor_temps, strict=True)
+    ):
+        _set(hass, trv_temp, sensor_temp)
+        await aligner.align_room(config, "office")
+        if i < len(trv_temps) - 1:
+            freezer.tick(STEADY / 2)
+
+
+async def test_readings_moving_together_slowly_measured(hass, fake, freezer):
+    """Both readings rising 0.25 °C/h, the gap steady at -1.0: neither is
+    level, but they move together slowly, the gap is measured."""
+    aligner, config = _aligner(hass)
+
+    await _ramp(
+        aligner,
+        config,
+        freezer,
+        hass,
+        (20.0, 20.25, 20.5),
+        (19.0, 19.25, 19.5),
+    )
+
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
+
+
+async def test_readings_moving_together_fast_not_measured(hass, fake, freezer):
+    """Both readings rising 0.6 °C/h: next to its radiator the TRV leads
+    the room (Lucie, Thomas, 2026-11), the gap is biased, nothing written."""
+    aligner, config = _aligner(hass)
+
+    await _ramp(
+        aligner,
+        config,
+        freezer,
+        hass,
+        (20.0, 20.6, 21.2),
+        (19.0, 19.6, 20.2),
+    )
+
+    assert fake.writes == []
+
+
 async def test_regulation_cycles_averaged(hass, fake, freezer):
     """A TRV regulating at its setpoint swings with its valve cycles
     (20.0 ↔ 21.0 every 15 min): the mean gap is corrected."""
