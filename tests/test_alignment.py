@@ -412,20 +412,34 @@ async def test_heating_valve_in_a_warm_room_measured(hass, fake, freezer):
     assert fake.writes == [(f"dev_{TRV}", round((22.86 - 20.15) / 2, 1))]
 
 
-@pytest.mark.parametrize("action", ["idle", None])
-async def test_warm_room_without_heating_report_not_measured(
-    hass, fake, freezer, action
+@pytest.mark.parametrize(
+    ("first", "late"),
+    [
+        # Idle all along, heating reported for the last 30 min only.
+        ("idle", timedelta(minutes=90)),
+        # No report at all (cloud down, or a brand without one).
+        (None, None),
+    ],
+)
+async def test_warm_room_without_heating_window_not_measured(
+    hass, fake, freezer, first, late
 ):
-    """The same readings with the valve reporting idle, or no fresh
-    report (a heating report 2 h old): a shut valve, nothing written."""
+    """The same readings with the valve heating over less than half of the
+    window, or never reported: a shut valve, nothing written."""
     room = _room_with_cloud()
     aligner, config = _aligner(hass, lambda: {"office": room})
     _set_regulating(hass, 20.15, 22.86, 20.0)
-    _report(hass, "heating")
+    if first is not None:
+        _report(hass, first)
     await aligner.align_room(config, "office")
-    freezer.tick(STEADY)
-    if action is not None:
-        _report(hass, action)
+    if late is not None:
+        freezer.tick(late)
+        _report(hass, "heating")
+        await aligner.align_room(config, "office")
+        freezer.tick(STEADY - late)
+        _report(hass, "heating")
+    else:
+        freezer.tick(STEADY)
     await aligner.align_room(config, "office")
 
     assert fake.writes == []

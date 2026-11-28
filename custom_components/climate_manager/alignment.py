@@ -14,7 +14,8 @@ offset. This module owns the brand-neutral part:
   room temperature whenever its reading drives the valve. Left out: a
   pre-heat boost (valve held wide open), and a shut valve (TRV off, or
   the room more than _IDLE_MARGIN above its setpoint, as at night, unless
-  a valve of the room reports it is heating): a cold radiator reads
+  a valve of the room reported it was heating over at least
+  _HEATING_SHARE of the window): a cold radiator reads
   lower, and an offset aligned on it reads high once heating (the salon
   stayed under its target all morning). A heating valve in a room that
   warm is an offset too low, the case to correct; and a valve
@@ -131,6 +132,11 @@ _PARALLEL_MAX_SLOPE = 0.3
 # room: its offset is too low (parents' room at -5.0 on 2026-11-28, valve
 # heating at 25-30 % with the room at 22.9 °C for 20 °C, never corrected).
 _IDLE_MARGIN = 1.0
+# Share of the window a valve of the room must have reported heating for
+# a warm room to count as heated, not idle. The report is a cloud poll
+# (Tado X, every 10 min) read at each pass: one report would let a valve
+# that just shut, or a stale one, through; a cloud outage only drops it.
+_HEATING_SHARE = 0.5
 # A room more than _SATURATED_MARGIN (°C) below the TRV setpoint, read
 # below it by the TRV too, keeps the valve wide open: the room lacks the
 # power to reach its setpoint. Next to a radiator at full power the TRV
@@ -296,10 +302,10 @@ def _parallel(
     return _level(gaps) and slope < _PARALLEL_MAX_SLOPE
 
 
-def _idle(state: State, room_temp: float, heating: bool | None) -> bool:
+def _idle(state: State, room_temp: float, heating: bool) -> bool:
     """True when the TRV keeps its valve shut: off, or the room more than
-    _IDLE_MARGIN above its setpoint while no valve of the room reports it
-    is heating (`heating`: the fresh report, None without one)."""
+    _IDLE_MARGIN above its setpoint while the room's valves were not
+    heating over the window (`heating`: over _HEATING_SHARE of it)."""
     if state.state == "off":
         return True
     if heating:
@@ -535,10 +541,14 @@ class SensorAligner:
         await self._seed(sensor_id, targets, now)
         sensor_window = self._window(sensor_id, now, sensor_temp)
         threshold = config.get("alignment_threshold", 0.5)
-        # A room object without valves (or none) gives no report.
-        heating = valve_heating(
+        # Share of the window the room's valves reported heating (no
+        # fresh report counts as not heating). A room object without
+        # valves, or none, gives no report.
+        report = valve_heating(
             self._hass, getattr(room, "valve_entity_ids", ()), now
         )
+        share = self._window(f"heating:{area_id}", now, float(bool(report)))
+        heating = share is not None and sum(share) / 2 >= _HEATING_SHARE
         await asyncio.gather(
             *(
                 self._align(
@@ -627,7 +637,7 @@ class SensorAligner:
         now: datetime,
         sensor_window: tuple[float, float] | None,
         threshold: float,
-        heating: bool | None = None,
+        heating: bool = False,
     ) -> None:
         state = self._hass.states.get(target.temp_entity_id)
         try:

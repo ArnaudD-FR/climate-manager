@@ -390,75 +390,79 @@ aligned on it reads high once heating: aligned at 01:34 on 2026-10-25 (−2.0 �
 stayed shut until 08:20, and the salon and dining room offsets flipped twice a
 day. A TRV reading up to 1 °C low while it regulates (the room above its
 setpoint) is still corrected, and so is a warmer room whose valve reports it is
-heating (`trv.valve_heating`, the boiler's fresh `hvac_action` rule: a report
-under 20 min old): that valve is open, its offset too low. The parents' room, at
-the −5.0 clamp on 2026-11-28, read 20.2 °C at its 20 °C setpoint with the room
-at 22.9 °C, the valve heating at 25–30 %, and was never corrected. Nor a valve
-held wide open: the room more than 1.0 °C (`_SATURATED_MARGIN`) below its
-setpoint, the TRV reading below it too. The room lacks the power to reach its
-setpoint, and next to a radiator at full power the TRV reads higher than while
-regulating: aligned there on 2026-11-08 (TRV 19.5 °C, room 17.4 °C, setpoint 20
-°C), the salon offset went from −2.9 to the −5.0 clamp, then back to −3.0 within
-a day. A TRV reading above its setpoint keeps the valve shut whatever the room,
-and is still corrected. Nor a TRV cycling instead of modulating: its mean
-reading more than 0.3 °C (`_REGULATING_MARGIN`) above its setpoint. Its valve
-opens when the reading falls, and the reading then climbs next to the hot
-radiator (19.3 → 22.5 °C for a 20 °C room): the mean reads 0.4–1.7 °C over the
-setpoint whatever the offset, with the room at the setpoint. Each window lowered
-the offset down to the −5.0 clamp (parents' room 2026-11-19, the dining room and
-the office every morning from 2026-11-23), then the overheated room sent it back
-up. A TRV that modulates reads within 0.3 °C of its setpoint; the corrections
-measured there (salon, upward writes) were right. Only settled conditions are
-measured: the TRV mode and setpoint unchanged for 120 min (the window lies under
-the current setpoint), and neither reading drifting — the means of the two hours
-of the window within 0.2 °C, for the sensor and for the TRV. A radiator heating
-up or cooling down, or the sun on a TRV, makes the TRV drift away from the room:
-correcting that gap would wind the offset up to the clamp. Readings moving
-together are measured too: the gap between them steady within 0.2 °C over the
-window while the room moves less than 0.3 °C/h (`_PARALLEL_MAX_SLOPE`). Stable
-windows are common but their gap is mostly within the threshold; parallel ones
-add 15–140 % of measurable time per room, and under 0.3 °C/h their gap matched
-the stable one within 0.15 °C (2026-11-18 to 28). Faster, the TRV leads the room
-next to its radiator: at 0.3–1 °C/h the gap was off by up to 1.2 °C (Lucie,
-Thomas). No alignment (nor readings recorded) while a pre-heat boosts
-(`Room.preheat_boosting`, measuring included until the boost is released): the
-valve held wide open drives the TRV far from the room; the window starts after
-the boost. Its release changes the setpoint, which restarts the settle time. An
-outage of the TRV or the room sensor (no state, unavailable, unknown, not a
-number) starts its readings over, and the TRV's settle time too, live and in the
-recorder seed: the last reading before it would otherwise hold across the gap, a
-flat window, and the offset be written the second the TRV returns, on that stale
-reading. The guest room TRV (68 outages in 10 days) came back from 11:14–15:34
-on 2026-11-26 reading its stale 19.0 °C (21.0 a minute later) and its offset
-went from −1.7 to −0.9 at once; 4 of its 6 writes were made that way. The window
-and the setpoint age are seeded once per entity from the recorder (the last 120
-min, every update: a TRV reading is an attribute), so a restart does not wait
-for a new window. A TRV's readings are seeded only from its last offset write —
-the one persisted in `climate_manager_alignment`, or the last change of the
-vendor's offset entity (`offset_entity_id`, the Tado X `temperature_offset`
-sensor) when later, a change made elsewhere: a restart right after a write must
-not correct the same gap twice. The persisted time matters: Tado X reported a
-write only at its next poll, so a restart 4 min after a write (Lucie's room,
-2026-10-24) seeded the readings of before it and corrected the gap again.
-Without history (recorder not loaded, entity excluded) the window fills from the
-passes. The manifest lists `recorder` in `after_dependencies`. After a write the
-TRV readings start over, so the next correction waits for the TRV to settle on
-its new offset. Within 6 h of a write (`_WRITE_SPACING`), a correction must also
-come from a level window and go the other way (an overshoot): the TRV is back at
-its setpoint within minutes of a new offset while the room takes hours, so a
-window later the same gap is measured again. The parents' room got five +0.3
-writes from 09:15 to 19:28 on 2026-11-21, the gap never shrinking (0.56 → 0.69),
-and both walks of its offset to the −5.0 clamp were runs of same-sign writes
-about 2 h apart. Each write corrects half the gap (`_CORRECTION_GAIN`); the next
-settled window corrects the rest while it holds, until the gap is within the
-threshold. The full gap chased the daily swing of the parents' room (the TRV
-reading 0.3–0.7 °C under the room): 8 writes in 5 days between −3.7 and −0.4,
-the room above 20.5 °C up to 76 % of the time (2026-11-09 to 13); that swing was
-the valve cycling above. An offset that does not change (at the clamp) is not
-written. At most one write attempt per target every 30 min, failures included
-(cloud API quotas: a write failing every 5 min was up to 288 calls a day per
-valve against Tado's 1000). A write that cannot reach the valve fails (Tado X
-without its `tado_x` service raises) and nothing is remembered. Each write logs
+heating over at least half of the window (`_HEATING_SHARE`; at each pass
+`trv.valve_heating`, the boiler's fresh `hvac_action` rule, a report under 20
+min old, no report counting as not heating): that valve is open, its offset too
+low. Over the window, not at one pass: the report is a cloud poll, and a valve
+that just shut, or a stale report, must not let a shut valve through. The
+parents' room, at the −5.0 clamp on 2026-11-28, read 20.2 °C at its 20 °C
+setpoint with the room at 22.9 °C, the valve heating at 25–30 %, and was never
+corrected. Nor a valve held wide open: the room more than 1.0 °C
+(`_SATURATED_MARGIN`) below its setpoint, the TRV reading below it too. The room
+lacks the power to reach its setpoint, and next to a radiator at full power the
+TRV reads higher than while regulating: aligned there on 2026-11-08 (TRV 19.5
+°C, room 17.4 °C, setpoint 20 °C), the salon offset went from −2.9 to the −5.0
+clamp, then back to −3.0 within a day. A TRV reading above its setpoint keeps
+the valve shut whatever the room, and is still corrected. Nor a TRV cycling
+instead of modulating: its mean reading more than 0.3 °C (`_REGULATING_MARGIN`)
+above its setpoint. Its valve opens when the reading falls, and the reading then
+climbs next to the hot radiator (19.3 → 22.5 °C for a 20 °C room): the mean
+reads 0.4–1.7 °C over the setpoint whatever the offset, with the room at the
+setpoint. Each window lowered the offset down to the −5.0 clamp (parents' room
+2026-11-19, the dining room and the office every morning from 2026-11-23), then
+the overheated room sent it back up. A TRV that modulates reads within 0.3 °C of
+its setpoint; the corrections measured there (salon, upward writes) were right.
+Only settled conditions are measured: the TRV mode and setpoint unchanged for
+120 min (the window lies under the current setpoint), and neither reading
+drifting — the means of the two hours of the window within 0.2 °C, for the
+sensor and for the TRV. A radiator heating up or cooling down, or the sun on a
+TRV, makes the TRV drift away from the room: correcting that gap would wind the
+offset up to the clamp. Readings moving together are measured too: the gap
+between them steady within 0.2 °C over the window while the room moves less than
+0.3 °C/h (`_PARALLEL_MAX_SLOPE`). Stable windows are common but their gap is
+mostly within the threshold; parallel ones add 15–140 % of measurable time per
+room, and under 0.3 °C/h their gap matched the stable one within 0.15 °C
+(2026-11-18 to 28). Faster, the TRV leads the room next to its radiator: at
+0.3–1 °C/h the gap was off by up to 1.2 °C (Lucie, Thomas). No alignment (nor
+readings recorded) while a pre-heat boosts (`Room.preheat_boosting`, measuring
+included until the boost is released): the valve held wide open drives the TRV
+far from the room; the window starts after the boost. Its release changes the
+setpoint, which restarts the settle time. An outage of the TRV or the room
+sensor (no state, unavailable, unknown, not a number) starts its readings over,
+and the TRV's settle time too, live and in the recorder seed: the last reading
+before it would otherwise hold across the gap, a flat window, and the offset be
+written the second the TRV returns, on that stale reading. The guest room TRV
+(68 outages in 10 days) came back from 11:14–15:34 on 2026-11-26 reading its
+stale 19.0 °C (21.0 a minute later) and its offset went from −1.7 to −0.9 at
+once; 4 of its 6 writes were made that way. The window and the setpoint age are
+seeded once per entity from the recorder (the last 120 min, every update: a TRV
+reading is an attribute), so a restart does not wait for a new window. A TRV's
+readings are seeded only from its last offset write — the one persisted in
+`climate_manager_alignment`, or the last change of the vendor's offset entity
+(`offset_entity_id`, the Tado X `temperature_offset` sensor) when later, a
+change made elsewhere: a restart right after a write must not correct the same
+gap twice. The persisted time matters: Tado X reported a write only at its next
+poll, so a restart 4 min after a write (Lucie's room, 2026-10-24) seeded the
+readings of before it and corrected the gap again. Without history (recorder not
+loaded, entity excluded) the window fills from the passes. The manifest lists
+`recorder` in `after_dependencies`. After a write the TRV readings start over,
+so the next correction waits for the TRV to settle on its new offset. Within 6 h
+of a write (`_WRITE_SPACING`), a correction must also come from a level window
+and go the other way (an overshoot): the TRV is back at its setpoint within
+minutes of a new offset while the room takes hours, so a window later the same
+gap is measured again. The parents' room got five +0.3 writes from 09:15 to
+19:28 on 2026-11-21, the gap never shrinking (0.56 → 0.69), and both walks of
+its offset to the −5.0 clamp were runs of same-sign writes about 2 h apart. Each
+write corrects half the gap (`_CORRECTION_GAIN`); the next settled window
+corrects the rest while it holds, until the gap is within the threshold. The
+full gap chased the daily swing of the parents' room (the TRV reading 0.3–0.7 °C
+under the room): 8 writes in 5 days between −3.7 and −0.4, the room above 20.5
+°C up to 76 % of the time (2026-11-09 to 13); that swing was the valve cycling
+above. An offset that does not change (at the clamp) is not written. At most one
+write attempt per target every 30 min, failures included (cloud API quotas: a
+write failing every 5 min was up to 288 calls a day per valve against Tado's
+1000). A write that cannot reach the valve fails (Tado X without its `tado_x`
+service raises) and nothing is remembered. Each write logs
 `align | room=… trv=… sensor=… trv=… delta=… offset=a→b threshold=…`. Offsets
 are remembered per target (`last_offset`, `last_changed`, `last_delta`, keyed by
 device or entity) and persisted; a correction starts from the offset last
