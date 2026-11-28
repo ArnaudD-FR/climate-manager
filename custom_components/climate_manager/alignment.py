@@ -65,7 +65,10 @@ offset. This module owns the brand-neutral part:
   the room above 20.5 °C up to 76 % of the time (2026-11-09 to 13);
 - the new offset accumulates on the last one written (persisted), or on
   the one the vendor reports when none was written yet, clamped to ±_OFFSET_CLAMP; nothing is
-  written when it does not change (at the clamp);
+  written when it does not change (at the clamp). Once a write is older
+  than _REPORT_LAG, an offset the vendor reports otherwise wins (changed
+  in the vendor app, or a write that never landed): it becomes the base
+  and the TRV readings start over;
 - one INFO "align |" log per offset written.
 """
 
@@ -145,6 +148,10 @@ _SATURATED_MARGIN = 1.0
 # office every morning from 2026-11-23, room within ±0.2 °C of the setpoint).
 # A TRV that modulates reads within 0.3 °C of its setpoint.
 _REGULATING_MARGIN = 0.3
+# How late the vendor may report an offset just written (Tado X: at its
+# next cloud poll, every 10 min here). Past it, a different reported
+# offset was changed elsewhere, or the write never landed.
+_REPORT_LAG = timedelta(minutes=30)
 # After a write, a correction in the same direction, or from a window
 # that is only parallel, waits this long: the TRV is back at its setpoint
 # within minutes of a new offset, the room takes hours to follow. Two
@@ -427,6 +434,30 @@ class SensorAligner:
             return self.last_offset[target.key]
         return target.vendor.read_offset(self._hass, target)
 
+    def _follow_reported(self, target: AlignmentTarget, now: datetime) -> None:
+        """Take the offset the vendor reports when it differs from the one
+        written more than _REPORT_LAG ago: changed in the vendor app, or a
+        write that never landed. The TRV readings start over with it."""
+        written = self.last_offset.get(target.key)
+        if written is None:
+            return
+        changed = self.last_changed.get(target.key)
+        if changed and now - datetime.fromisoformat(changed) < _REPORT_LAG:
+            return
+        reported = target.vendor.read_offset(self._hass, target)
+        if reported is None or abs(reported - written) < 0.05:
+            return
+        _LOGGER.info(
+            "align | trv=%s offset=%+.1f reported, %+.1f written:"
+            " following the valve",
+            target.name,
+            reported,
+            written,
+        )
+        self.last_offset[target.key] = reported
+        self._readings.pop(target.temp_entity_id, None)
+        self._save()
+
     def _too_soon(
         self, key: str, now: datetime, delta: float, steady: bool
     ) -> bool:
@@ -608,6 +639,7 @@ class SensorAligner:
             self._readings.pop(target.temp_entity_id, None)
             self._setpoints.pop(target.temp_entity_id, None)
             return
+        self._follow_reported(target, now)
         # Both record the current state: evaluate them before any return.
         trv_window = self._window(target.temp_entity_id, now, trv_temp)
         settled = self._settled(state, now)

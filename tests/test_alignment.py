@@ -661,29 +661,62 @@ async def test_write_persisted(hass, fake, freezer, hass_storage):
     }
 
 
-async def test_persisted_write_is_the_base(hass, fake, freezer, hass_storage):
-    """After a restart the offset accumulates on the one written, not on
-    the one the vendor reports (Tado X reports a write late)."""
-    fake.reported = -0.2
+def _persisted(hass_storage, offset, changed, delta):
     hass_storage[ALIGNMENT_STORE_KEY] = {
         "version": 1,
         "key": ALIGNMENT_STORE_KEY,
         "data": {
             "targets": {
                 f"dev_{TRV}": {
-                    "offset": -0.8,
-                    "changed": "2026-01-05T09:00:00+00:00",
-                    "delta": -0.6,
+                    "offset": offset,
+                    "changed": changed.isoformat(timespec="seconds"),
+                    "delta": delta,
                 }
             }
         },
     }
+
+
+@pytest.mark.freeze_time(_START)
+async def test_persisted_write_is_the_base(hass, fake, freezer, hass_storage):
+    """Restarted 4 min after a write, Tado X still reporting the old offset
+    (it reports a write at its next poll): the offset written is the base,
+    and the correction accumulates on it."""
+    fake.reported = -0.2
+    _persisted(hass_storage, -0.8, _START - timedelta(minutes=4), -0.6)
     aligner, config = _aligner(hass)
     _set(hass, 20.0, 19.0)
 
-    await _steady(aligner, config, freezer)
+    await aligner.align_room(config, "office")
+    target = aligner.targets("office")[0]
+    assert aligner.current_offset(target) == -0.8
 
+    # Reported at the next poll; the room had time to follow.
+    fake.reported = -0.8
+    freezer.tick(SPACING)
+    await _steady(aligner, config, freezer)
     assert fake.writes == [(f"dev_{TRV}", -1.3)]
+
+
+@pytest.mark.freeze_time(_START)
+async def test_offset_changed_elsewhere_followed(
+    hass, fake, freezer, hass_storage, caplog
+):
+    """The valve reports another offset well after the last write (changed
+    in the vendor app, or a write that never landed): it becomes the base,
+    and the TRV readings start over with it."""
+    caplog.set_level(logging.INFO, logger="custom_components.climate_manager")
+    fake.reported = -2.0
+    _persisted(hass_storage, -0.8, _START - timedelta(hours=8), -0.6)
+    aligner, config = _aligner(hass)
+    _set(hass, 20.0, 19.0)
+
+    await aligner.align_room(config, "office")
+    assert aligner.last_offset == {f"dev_{TRV}": -2.0}
+    assert any("following the valve" in m for m in caplog.messages)
+
+    await _steady(aligner, config, freezer)
+    assert fake.writes == [(f"dev_{TRV}", -2.5)]
 
 
 @pytest.mark.parametrize("entity", [TRV, SENSOR])

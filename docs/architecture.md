@@ -463,10 +463,13 @@ without its `tado_x` service raises) and nothing is remembered. Each write logs
 are remembered per target (`last_offset`, `last_changed`, `last_delta`, keyed by
 device or entity) and persisted; a correction starts from the offset last
 written, or from the one the vendor reports when none was; `last_delta` is the
-gap measured, twice the change written. The periodic pass runs every tick; a
-state listener on each target's temperature source (`watched_entities`,
-refreshed when that set changes) also aligns the room as soon as a new reading
-arrives.
+gap measured, twice the change written. Once a write is older than 30 min
+(`_REPORT_LAG`: Tado X reports it at its next poll), a different reported offset
+wins (changed in the vendor app, or a write that never landed): it becomes the
+base, logged `following the valve`, and the TRV readings start over. The
+periodic pass runs every tick; a state listener on each target's temperature
+source (`watched_entities`, refreshed when that set changes) also aligns the
+room as soon as a new reading arrives.
 
 ---
 
