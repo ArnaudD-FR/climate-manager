@@ -53,7 +53,10 @@ offset. This module owns the brand-neutral part:
   loaded, entity excluded, query failed) the window fills from the
   passes;
 - after a write, the TRV readings start over: the next correction waits
-  for the TRV to settle on its new offset;
+  for the TRV to settle on its new offset. For _WRITE_SPACING it must
+  also come from a level window and go the other way (an overshoot): the
+  TRV is back at its setpoint within minutes, the room takes hours, so a
+  window later the same gap is measured again and writes stack up;
 - at most one write attempt per target every _ALIGNMENT_MIN_INTERVAL
   (cloud API quotas), failed attempts included;
 - only half the gap is corrected per write (_CORRECTION_GAIN): the next
@@ -139,6 +142,14 @@ _SATURATED_MARGIN = 1.0
 # office every morning from 2026-11-23, room within ±0.2 °C of the setpoint).
 # A TRV that modulates reads within 0.3 °C of its setpoint.
 _REGULATING_MARGIN = 0.3
+# After a write, a correction in the same direction, or from a window
+# that is only parallel, waits this long: the TRV is back at its setpoint
+# within minutes of a new offset, the room takes hours to follow. Two
+# hours later the same gap is measured again: the parents' room got five
+# +0.3 writes from 09:15 to 19:28 on 2026-11-21, the gap never shrinking
+# (0.56 → 0.69), and both walks of its offset to the -5.0 clamp were runs
+# of same-sign writes about 2 h apart.
+_WRITE_SPACING = timedelta(hours=6)
 # Share of the gap corrected per write: the next window corrects the rest
 # if it holds. The full gap chased the daily swing of the parents' room
 # (TRV reading 0.3-0.7 °C under the room): 8 writes in 5 days between -3.7
@@ -413,6 +424,20 @@ class SensorAligner:
             return self.last_offset[target.key]
         return target.vendor.read_offset(self._hass, target)
 
+    def _too_soon(
+        self, key: str, now: datetime, delta: float, steady: bool
+    ) -> bool:
+        """True when the last write is too recent for this correction:
+        within _WRITE_SPACING, only a level window correcting the other
+        way (an overshoot) is taken."""
+        changed = self.last_changed.get(key)
+        if changed is None:
+            return False
+        if now - datetime.fromisoformat(changed) >= _WRITE_SPACING:
+            return False
+        last = self.last_delta.get(key)
+        return not steady or last is None or (last > 0) == (delta > 0)
+
     def _window(
         self, entity_id: str, now: datetime, value: float
     ) -> tuple[float, float] | None:
@@ -599,6 +624,8 @@ class SensorAligner:
 
         delta = sensor_temp - trv_temp
         if abs(delta) <= threshold:
+            return
+        if self._too_soon(target.key, now, delta, steady):
             return
 
         existing = self.current_offset(target)

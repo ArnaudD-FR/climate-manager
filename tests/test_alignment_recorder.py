@@ -169,7 +169,8 @@ async def test_not_seeded_before_persisted_write(
     await aligner.align_room(config, "office")
     assert fake.writes == []
 
-    freezer.tick(timedelta(minutes=120))
+    # Same direction as the write: once the room had time to follow.
+    freezer.tick(timedelta(hours=6))
     await aligner.align_room(config, "office")
     assert fake.writes == [(f"dev_{TRV}", -1.3)]
 
@@ -253,6 +254,7 @@ async def test_persisted_write_kept_over_an_older_reported_change(
     assert fake.writes == []
     assert f"dev_{TRV}" not in aligner.last_delta
 
-    freezer.tick(timedelta(minutes=120))
+    # Same direction as the write: once the room had time to follow.
+    freezer.tick(timedelta(hours=6))
     await aligner.align_room(config, "office")
     assert fake.writes == [(f"dev_{TRV}", -1.3)]

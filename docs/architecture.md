@@ -443,7 +443,13 @@ write only at its next poll, so a restart 4 min after a write (Lucie's room,
 Without history (recorder not loaded, entity excluded) the window fills from the
 passes. The manifest lists `recorder` in `after_dependencies`. After a write the
 TRV readings start over, so the next correction waits for the TRV to settle on
-its new offset. Each write corrects half the gap (`_CORRECTION_GAIN`); the next
+its new offset. Within 6 h of a write (`_WRITE_SPACING`), a correction must also
+come from a level window and go the other way (an overshoot): the TRV is back at
+its setpoint within minutes of a new offset while the room takes hours, so a
+window later the same gap is measured again. The parents' room got five +0.3
+writes from 09:15 to 19:28 on 2026-11-21, the gap never shrinking (0.56 → 0.69),
+and both walks of its offset to the −5.0 clamp were runs of same-sign writes
+about 2 h apart. Each write corrects half the gap (`_CORRECTION_GAIN`); the next
 settled window corrects the rest while it holds, until the gap is within the
 threshold. The full gap chased the daily swing of the parents' room (the TRV
 reading 0.3–0.7 °C under the room): 8 writes in 5 days between −3.7 and −0.4,

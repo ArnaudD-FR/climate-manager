@@ -26,6 +26,8 @@ from custom_components.climate_manager.vendors import (
 TRV = "climate.fake_trv"
 SENSOR = "sensor.room"
 STEADY = timedelta(minutes=120)
+# Time to wait after a write before a same-direction correction.
+SPACING = timedelta(hours=6)
 _START = datetime(2026, 1, 5, 12, 0, tzinfo=timezone.utc)
 
 
@@ -482,10 +484,54 @@ async def test_waits_for_trv_to_settle_after_write(hass, fake, freezer):
     await aligner.align_room(config, "office")
     assert fake.writes == [(f"dev_{TRV}", -0.5)]
 
-    # Settled on a still too high reading: accumulates on -0.5, half the gap.
+    # Settled on a still too high reading: once the room had time to
+    # follow, accumulates on -0.5, half the gap.
     _set(hass, 19.6, 19.0)
+    freezer.tick(SPACING - STEADY)
     await _steady(aligner, config, freezer)
     assert fake.writes[-1] == (f"dev_{TRV}", -0.8)
+
+
+async def test_same_direction_waits_for_the_room(hass, fake, freezer):
+    """Parents' room, 2026-11-21: five +0.3 writes 2 h apart, the gap
+    never shrinking. After a write, the same gap is corrected again only
+    once the room had _WRITE_SPACING to follow."""
+    aligner, config = _aligner(hass)
+    _set(hass, 20.0, 21.0)
+    await _steady(aligner, config, freezer)
+    assert fake.writes == [(f"dev_{TRV}", 0.5)]
+
+    # The TRV is back at its reading, the room has not moved yet.
+    await _steady(aligner, config, freezer)
+    assert len(fake.writes) == 1
+
+    # Written at 120 min, now at 240: wait until 6 h after the write.
+    freezer.tick(SPACING - STEADY - timedelta(minutes=1))
+    await aligner.align_room(config, "office")
+    assert len(fake.writes) == 1
+    freezer.tick(timedelta(minutes=1))
+    await aligner.align_room(config, "office")
+    assert fake.writes[-1] == (f"dev_{TRV}", 1.0)
+
+
+async def test_overshoot_from_a_parallel_window_waits(hass, fake, freezer):
+    """Within _WRITE_SPACING an overshoot is corrected from a level window
+    only: a window merely parallel may be a room still relaxing."""
+    aligner, config = _aligner(hass)
+    _set(hass, 20.0, 19.0)
+    await _steady(aligner, config, freezer)
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
+
+    await _ramp(
+        aligner,
+        config,
+        freezer,
+        hass,
+        (19.0, 19.25, 19.5),
+        (20.0, 20.25, 20.5),
+    )
+
+    assert len(fake.writes) == 1
 
 
 async def test_starts_from_reported_offset_then_clamps(hass, fake, freezer):
@@ -509,11 +555,13 @@ async def test_half_gap_converges_within_threshold(hass, fake, freezer):
 
     # The TRV now reads 1.0 lower: half the gap left.
     _set(hass, 20.0, 19.0)
+    freezer.tick(SPACING - STEADY)
     await _steady(aligner, config, freezer)
     assert fake.writes[-1] == (f"dev_{TRV}", -1.5)
 
     # 0.5 left: within the threshold, not written.
     _set(hass, 19.5, 19.0)
+    freezer.tick(SPACING - STEADY)
     await _steady(aligner, config, freezer)
     assert len(fake.writes) == 2
 
