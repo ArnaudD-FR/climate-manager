@@ -46,7 +46,6 @@ from .const import (
     BOILER_DOMAINS,
     BOILER_HEATING_PERIODS,
     BOILER_START_GAP,
-    BOILER_VALVE_MAX_AGE_MINUTES,
     DEFAULT_BOILER_MIN_OFF_MINUTES,
     DEFAULT_BOILER_MIN_ON_MINUTES,
     DEFAULT_BOILER_OFF_HVAC_MODE,
@@ -54,7 +53,7 @@ from .const import (
     DOMAIN,
     TRV_COMMAND_TIMEOUT,
 )
-from .trv import is_trv_entity
+from .trv import is_trv_entity, valve_heating
 from .vendors import accessory_models, boiler_vendor
 
 if TYPE_CHECKING:
@@ -226,23 +225,6 @@ class Boiler:
             current = None
         return current, state.last_changed
 
-    def _valve_demand(self, now: datetime, room: Room) -> bool | None:
-        """The fresh valves' demand: True / False, None without one."""
-        oldest = now - timedelta(minutes=BOILER_VALVE_MAX_AGE_MINUTES)
-        fresh = False
-        for entity_id in room.valve_entity_ids:
-            state = self._hass.states.get(entity_id)
-            if state is None or state.state in _OFFLINE_STATES:
-                continue
-            action = state.attributes.get("hvac_action")
-            # "off": switched off by an Off zone, not a demand answer.
-            if action in (None, "off") or state.last_reported < oldest:
-                continue
-            if action == "heating":
-                return True
-            fresh = True
-        return False if fresh else None
-
     def _below_setpoint(self, room: Room) -> bool:
         """Update and return the room's below-setpoint hysteresis."""
         area_id = room.area_id
@@ -264,7 +246,7 @@ class Boiler:
         reasons = []
         if room.current_period in BOILER_HEATING_PERIODS:
             reasons.append(REASON_PERIOD)
-        valve = self._valve_demand(now, room)
+        valve = valve_heating(self._hass, room.valve_entity_ids, now)
         if valve:
             reasons.append(REASON_VALVE)
         elif valve is None and cold:

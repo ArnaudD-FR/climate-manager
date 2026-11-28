@@ -36,12 +36,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Iterable
+from datetime import datetime, timedelta
 
 from homeassistant.components.climate import HVACMode
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from .const import TRV_COMMAND_TIMEOUT
+from .const import BOILER_VALVE_MAX_AGE_MINUTES, TRV_COMMAND_TIMEOUT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,6 +75,32 @@ def is_trv_entity(hass: HomeAssistant, entity_id: str) -> bool:
             return False
         max_t = (reg.capabilities or {}).get("max_temp")
     return max_t is None or float(max_t) <= _TRV_MAX_TEMP_THRESHOLD
+
+
+def valve_heating(
+    hass: HomeAssistant, entity_ids: Iterable[str], now: datetime
+) -> bool | None:
+    """The valves' fresh heating report: True / False, None without one.
+
+    A climate entity's hvac_action counts while its state was reported
+    less than BOILER_VALVE_MAX_AGE_MINUTES ago: "heating" from any valve
+    gives True, any other fresh action False. "off" (a valve switched off
+    by an Off zone) and no hvac_action are no report. Tado X reports it
+    from its cloud entities only, at each poll; Matter has none.
+    """
+    oldest = now - timedelta(minutes=BOILER_VALVE_MAX_AGE_MINUTES)
+    fresh = False
+    for entity_id in entity_ids:
+        state = hass.states.get(entity_id)
+        if state is None or state.state in ("unavailable", "unknown"):
+            continue
+        action = state.attributes.get("hvac_action")
+        if action in (None, "off") or state.last_reported < oldest:
+            continue
+        if action == "heating":
+            return True
+        fresh = True
+    return False if fresh else None
 
 
 async def set_trv_temperature(
