@@ -14,6 +14,7 @@ readings). A Matter device carries the valve serial as its
 from __future__ import annotations
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
@@ -117,10 +118,15 @@ class TadoX(TRVVendor):
     ) -> None:
         """Call tado_x.set_temperature_offset on the valve device.
 
-        Silently skipped when the service is not registered.
+        Raises when the service is not registered (tado_x not loaded): a
+        write skipped silently was taken for a success, the offset
+        remembered without reaching the valve, and the next windows
+        added to it.
         """
         if not hass.services.has_service(_DOMAIN, _OFFSET_SERVICE):
-            return
+            raise HomeAssistantError(
+                f"{_DOMAIN}.{_OFFSET_SERVICE} is not available"
+            )
         await hass.services.async_call(
             _DOMAIN,
             _OFFSET_SERVICE,

@@ -1,5 +1,7 @@
 """Tests for vendors/tado_x.py (Tado X valves, offsets, Matter pairing)."""
 
+import pytest
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import (
     area_registry as ar,
     device_registry as dr,
@@ -175,10 +177,12 @@ async def test_write_offset_by_device_rounds_to_one_decimal(hass):
     assert [c.data for c in calls] == [{"device_id": "dev", "offset": 0.2}]
 
 
-async def test_write_offset_without_service_is_silent(hass):
+async def test_write_offset_without_service_raises(hass):
+    """tado_x not loaded: the write fails, it is not taken for done."""
     target = AlignmentTarget(TadoX(), "dev", "V", ZONE, device_id="dev")
 
-    await TadoX().write_offset(hass, target, 1.0)
+    with pytest.raises(HomeAssistantError):
+        await TadoX().write_offset(hass, target, 1.0)
 
 
 # ---------------------------------------------------------------------------

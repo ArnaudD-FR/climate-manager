@@ -456,12 +456,14 @@ reading 0.3–0.7 °C under the room): 8 writes in 5 days between −3.7 and −
 the room above 20.5 °C up to 76 % of the time (2026-11-09 to 13); that swing was
 the valve cycling above. An offset that does not change (at the clamp) is not
 written. At most one write attempt per target every 5 min, failures included
-(cloud API quotas; with Tado X each write also triggers a refresh). Each write
-logs `align | room=… trv=… sensor=… trv=… delta=… offset=a→b threshold=…`.
-Offsets are remembered per target (`last_offset`, `last_changed`, `last_delta`,
-keyed by device or entity) and persisted; a correction starts from the offset
-last written, or from the one the vendor reports when none was; `last_delta` is
-the gap measured, twice the change written. The periodic pass runs every tick; a
+(cloud API quotas; with Tado X each write also triggers a refresh). A write that
+cannot reach the valve fails (Tado X without its `tado_x` service raises) and
+nothing is remembered. Each write logs
+`align | room=… trv=… sensor=… trv=… delta=… offset=a→b threshold=…`. Offsets
+are remembered per target (`last_offset`, `last_changed`, `last_delta`, keyed by
+device or entity) and persisted; a correction starts from the offset last
+written, or from the one the vendor reports when none was; `last_delta` is the
+gap measured, twice the change written. The periodic pass runs every tick; a
 state listener on each target's temperature source (`watched_entities`,
 refreshed when that set changes) also aligns the room as soon as a new reading
 arrives.
