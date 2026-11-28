@@ -337,6 +337,53 @@ async def test_shut_valve_not_measured(
     assert fake.writes == []
 
 
+CLOUD = "climate.fake_room"
+
+
+def _report(hass, action):
+    """The room's cloud entity reports its valve action now."""
+    hass.states.async_set(CLOUD, "heat", {"hvac_action": action})
+
+
+def _room_with_cloud():
+    return SimpleNamespace(preheat_boosting=False, valve_entity_ids=[CLOUD])
+
+
+async def test_heating_valve_in_a_warm_room_measured(hass, fake, freezer):
+    """Parents' room, 2026-11-28 13:40: offset at -5.0, the TRV reading
+    20.15 at its 20 °C setpoint, the room at 22.86, the valve heating at
+    25-30 %. Not a shut valve: the offset is too low, raised."""
+    room = _room_with_cloud()
+    aligner, config = _aligner(hass, lambda: {"office": room})
+    _set_regulating(hass, 20.15, 22.86, 20.0)
+    _report(hass, "heating")
+    await aligner.align_room(config, "office")
+    freezer.tick(STEADY)
+    _report(hass, "heating")
+    await aligner.align_room(config, "office")
+
+    assert fake.writes == [(f"dev_{TRV}", round((22.86 - 20.15) / 2, 1))]
+
+
+@pytest.mark.parametrize("action", ["idle", None])
+async def test_warm_room_without_heating_report_not_measured(
+    hass, fake, freezer, action
+):
+    """The same readings with the valve reporting idle, or no fresh
+    report (a heating report 2 h old): a shut valve, nothing written."""
+    room = _room_with_cloud()
+    aligner, config = _aligner(hass, lambda: {"office": room})
+    _set_regulating(hass, 20.15, 22.86, 20.0)
+    _report(hass, "heating")
+    await aligner.align_room(config, "office")
+    freezer.tick(STEADY)
+    if action is not None:
+        _report(hass, action)
+    await aligner.align_room(config, "office")
+
+    assert fake.writes == []
+
+
 @pytest.mark.parametrize(
     ("trv_temp", "sensor_temp", "setpoint"),
     [

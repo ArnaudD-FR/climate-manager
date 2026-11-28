@@ -13,9 +13,11 @@ offset. This module owns the brand-neutral part:
 - measured while the TRV heats or regulates: the TRV should read the
   room temperature whenever its reading drives the valve. Left out: a
   pre-heat boost (valve held wide open), and a shut valve (TRV off, or
-  the room more than _IDLE_MARGIN above its setpoint, as at night): a
-  cold radiator reads lower, and an offset aligned on it reads high once
-  heating (the salon stayed under its target all morning); and a valve
+  the room more than _IDLE_MARGIN above its setpoint, as at night, unless
+  a valve of the room reports it is heating): a cold radiator reads
+  lower, and an offset aligned on it reads high once heating (the salon
+  stayed under its target all morning). A heating valve in a room that
+  warm is an offset too low, the case to correct; and a valve
   held wide open (the room more than _SATURATED_MARGIN below its setpoint,
   the TRV reading below it too): the reading changes nothing then, and
   next to a radiator at full power the TRV reads higher than while
@@ -69,6 +71,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import TRV_COMMAND_TIMEOUT
 from .room import resolve_room_sensor
+from .trv import valve_heating
 from .vendors import AlignmentTarget, alignment_targets
 
 if TYPE_CHECKING:
@@ -96,7 +99,9 @@ _STABLE_TOLERANCE = 0.2
 # TRV read 21.3 °C for a 19.8 °C room once heating, and stayed shut until
 # 08:20 (2026-10-25). At night the rooms stay 1.6-2.7 °C above an 18 °C
 # setpoint; a TRV reading up to the margin low while it regulates is still
-# corrected.
+# corrected. A valve reporting it heats is not shut, however warm the
+# room: its offset is too low (parents' room at -5.0 on 2026-11-28, valve
+# heating at 25-30 % with the room at 22.9 °C for 20 °C, never corrected).
 _IDLE_MARGIN = 1.0
 # A room more than _SATURATED_MARGIN (°C) below the TRV setpoint, read
 # below it by the TRV too, keeps the valve wide open: the room lacks the
@@ -224,11 +229,14 @@ def _level(window: tuple[float, float]) -> bool:
     return abs(window[1] - window[0]) <= _STABLE_TOLERANCE + 1e-9
 
 
-def _idle(state: State, room_temp: float) -> bool:
+def _idle(state: State, room_temp: float, heating: bool | None) -> bool:
     """True when the TRV keeps its valve shut: off, or the room more than
-    _IDLE_MARGIN above its setpoint."""
+    _IDLE_MARGIN above its setpoint while no valve of the room reports it
+    is heating (`heating`: the fresh report, None without one)."""
     if state.state == "off":
         return True
+    if heating:
+        return False
     setpoint = state.attributes.get("temperature")
     if not isinstance(setpoint, (int, float)):
         return False
@@ -418,9 +426,15 @@ class SensorAligner:
         await self._seed(sensor_id, targets, now)
         sensor_window = self._window(sensor_id, now, sensor_temp)
         threshold = config.get("alignment_threshold", 0.5)
+        # A room object without valves (or none) gives no report.
+        heating = valve_heating(
+            self._hass, getattr(room, "valve_entity_ids", ()), now
+        )
         await asyncio.gather(
             *(
-                self._align(area_id, target, now, sensor_window, threshold)
+                self._align(
+                    area_id, target, now, sensor_window, threshold, heating
+                )
                 for target in targets
             )
         )
@@ -498,6 +512,7 @@ class SensorAligner:
         now: datetime,
         sensor_window: tuple[float, float] | None,
         threshold: float,
+        heating: bool | None = None,
     ) -> None:
         state = self._hass.states.get(target.temp_entity_id)
         if state is None or state.state in ("unavailable", "unknown"):
@@ -516,7 +531,7 @@ class SensorAligner:
         sensor_temp = sum(sensor_window) / 2
         trv_temp = sum(trv_window) / 2
         if (
-            _idle(state, sensor_temp)
+            _idle(state, sensor_temp, heating)
             or _saturated(state, sensor_temp, trv_temp)
             or _cycling(state, trv_temp)
         ):
