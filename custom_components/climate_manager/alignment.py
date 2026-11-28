@@ -95,8 +95,11 @@ _LOGGER = logging.getLogger(__name__)
 
 # Hardware-safe maximum for a TRV temperature offset (±5 °C on most brands).
 _OFFSET_CLAMP = 5.0
-# Minimum time between two offset writes on a target (avoids HTTP 429s).
-_ALIGNMENT_MIN_INTERVAL = timedelta(minutes=5)
+# Minimum time between two offset write attempts on a target, failures
+# included. A success starts the readings over (a new window is two hours
+# away), so this paces the retries of a failing write: every 5 min it was
+# up to 288 calls a day per valve against Tado's 1000-a-day quota.
+_ALIGNMENT_MIN_INTERVAL = timedelta(minutes=30)
 # Settled conditions: the TRV setpoint unchanged for _SETPOINT_SETTLE, the
 # means of the two halves of _STABLE_WINDOW within _STABLE_TOLERANCE (°C)
 # for both readings. The window spans a full valve cycle: a TRV regulating

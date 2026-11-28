@@ -613,7 +613,8 @@ async def test_no_vendor_no_target(hass, monkeypatch):
 
 
 async def test_failed_write_waits_min_interval(hass, fake, freezer, caplog):
-    """A failed write is not retried before the min interval (API quota)."""
+    """A failed write is retried after 30 min, not before (API quota: a
+    persistent failure every 5 min was 288 calls a day per valve)."""
     attempts = []
 
     async def failing_write(hass, target, offset):
@@ -631,7 +632,11 @@ async def test_failed_write_waits_min_interval(hass, fake, freezer, caplog):
     assert aligner.last_offset == {}
     assert "ValueError('rejected')" in caplog.text
 
-    freezer.tick(241)
+    freezer.tick(timedelta(minutes=28))
+    await aligner.align_room(config, "office")
+    assert attempts == [-0.5]
+
+    freezer.tick(timedelta(minutes=1))
     await aligner.align_room(config, "office")
     assert attempts == [-0.5, -0.5]
 
