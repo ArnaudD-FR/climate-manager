@@ -39,6 +39,12 @@ offset. This module owns the brand-neutral part:
   open drives the TRV far from the room: the window starts after the
   boost (its readings are dropped, never seeded). Its release changes
   the setpoint, which starts the settle time again;
+- an outage of the TRV or of the room sensor (no state, unavailable,
+  unknown or not a number) starts its readings over, and the TRV's
+  setpoint age too: the last reading before it would otherwise hold
+  across the gap, a flat window, and the offset be written the second
+  the TRV returns, on that stale reading (the guest room, 4 of its 6
+  writes, 2026-11-21 to 27);
 - the readings and the setpoint history are kept in memory, seeded once
   per entity from the recorder (the last _SEED_SPAN): a restart
   does not wait for a new window. A TRV's readings are seeded from its
@@ -189,7 +195,7 @@ async def _recorded_states(
     hass: HomeAssistant, entity_id: str, start: datetime, end: datetime
 ) -> list[State]:
     """entity_id's recorded states over [start, end] (with the one at
-    start); [] when the recorder cannot tell."""
+    start), outages included; [] when the recorder cannot tell."""
     from homeassistant.components.recorder import (  # noqa: PLC0415
         get_instance,
         history,
@@ -210,11 +216,25 @@ async def _recorded_states(
     except Exception as err:  # noqa: BLE001
         _LOGGER.debug("align | no history for %s: %r", entity_id, err)
         return []
-    return [
-        state
-        for state in result.get(entity_id, [])
-        if state.state not in ("unavailable", "unknown")
-    ]
+    return list(result.get(entity_id, []))
+
+
+def _available(states: list[State]) -> list[State]:
+    """The states that are not an outage."""
+    return [s for s in states if s.state not in ("unavailable", "unknown")]
+
+
+def _since_outage(states: list[State]) -> list[State]:
+    """The states after the last outage: the readings start over there."""
+    last = max(
+        (
+            i
+            for i, s in enumerate(states)
+            if s.state in ("unavailable", "unknown")
+        ),
+        default=-1,
+    )
+    return states[last + 1 :]
 
 
 def _last_change(states: list[State]) -> datetime | None:
@@ -445,7 +465,11 @@ class SensorAligner:
                 self._seeded.add(entity_id)
             return
         sensor_temp = _float_state(self._hass, sensor_id)
-        if sensor_id is None or sensor_temp is None:
+        if sensor_id is None:
+            return
+        if sensor_temp is None:
+            # Outage: the window starts over once the sensor is back.
+            self._readings.pop(sensor_id, None)
             return
         now = datetime.now(timezone.utc)
         await self._load()
@@ -498,7 +522,11 @@ class SensorAligner:
             offset_id = target.vendor.offset_entity_id(self._hass, target)
             if offset_id is not None:
                 reported = _last_change(
-                    await _recorded_states(self._hass, offset_id, start, now)
+                    _available(
+                        await _recorded_states(
+                            self._hass, offset_id, start, now
+                        )
+                    )
                 )
                 if reported is not None and (
                     changed is None or reported > changed
@@ -508,7 +536,9 @@ class SensorAligner:
             if changed is not None and (known is None or changed > known):
                 written[target.temp_entity_id] = changed
         for entity_id, is_trv in todo:
-            states = await _recorded_states(self._hass, entity_id, start, now)
+            states = _since_outage(
+                await _recorded_states(self._hass, entity_id, start, now)
+            )
             since = written.get(entity_id, start)
             readings: list[tuple[datetime, float]] = []
             for state in states:
@@ -541,11 +571,14 @@ class SensorAligner:
         heating: bool | None = None,
     ) -> None:
         state = self._hass.states.get(target.temp_entity_id)
-        if state is None or state.state in ("unavailable", "unknown"):
-            return
         try:
+            if state is None or state.state in ("unavailable", "unknown"):
+                raise ValueError(state)
             trv_temp = float(state.attributes["current_temperature"])
         except (KeyError, TypeError, ValueError):
+            # Outage: readings and settle time start over once back.
+            self._readings.pop(target.temp_entity_id, None)
+            self._setpoints.pop(target.temp_entity_id, None)
             return
         # Both record the current state: evaluate them before any return.
         trv_window = self._window(target.temp_entity_id, now, trv_temp)

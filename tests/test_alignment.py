@@ -633,6 +633,34 @@ async def test_persisted_write_is_the_base(hass, fake, freezer, hass_storage):
     assert fake.writes == [(f"dev_{TRV}", -1.3)]
 
 
+@pytest.mark.parametrize("entity", [TRV, SENSOR])
+async def test_outage_starts_the_window_over(hass, fake, freezer, entity):
+    """Guest room, 2026-11-26: TRV unavailable 11:14 to 15:34, back with
+    its stale 19.0 (21.0 a minute later), offset written at 15:34:55.
+    The reading before an outage must not hold across it: nothing is
+    written on the return, a whole window is measured after it."""
+    aligner, config = _aligner(hass)
+    _set(hass, 20.0, 19.0)
+    await aligner.align_room(config, "office")
+    freezer.tick(timedelta(minutes=30))
+    if entity == TRV:
+        hass.states.async_set(TRV, "unavailable", {})
+    else:
+        hass.states.async_set(SENSOR, "unavailable")
+    await aligner.align_room(config, "office")
+    freezer.tick(timedelta(hours=4))
+    _set(hass, 20.0, 19.0)
+    await aligner.align_room(config, "office")
+    assert fake.writes == []
+
+    freezer.tick(STEADY - timedelta(minutes=1))
+    await aligner.align_room(config, "office")
+    assert fake.writes == []
+    freezer.tick(timedelta(minutes=1))
+    await aligner.align_room(config, "office")
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
+
+
 async def test_unavailable_trv_not_aligned(hass, fake, freezer):
     """A TRV gone unavailable keeps its last attributes; its reading is
     stale, so no offset is written from it."""

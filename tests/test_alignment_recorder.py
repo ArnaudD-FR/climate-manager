@@ -40,6 +40,30 @@ async def test_seeded_from_recorder_after_restart(hass, fake, freezer):
     assert fake.writes == [(f"dev_{TRV}", -0.5)]
 
 
+async def test_not_seeded_across_an_outage(hass, fake, freezer):
+    """A 30 min TRV outage recorded before a restart, within the span
+    seeded: the reading of before it does not hold across it, the window
+    starts at its return."""
+    freezer.move_to(_START)
+    _set(hass, 20.0, 19.0)
+    await async_wait_recording_done(hass)
+    freezer.tick(timedelta(minutes=100))
+    hass.states.async_set(TRV, "unavailable", {})
+    await async_wait_recording_done(hass)
+    freezer.tick(timedelta(minutes=30))
+    _set(hass, 20.0, 19.0)
+    await async_wait_recording_done(hass)
+    freezer.tick(timedelta(minutes=5))
+
+    aligner, config = _aligner(hass)
+    await aligner.align_room(config, "office")
+    assert fake.writes == []
+
+    freezer.tick(timedelta(minutes=115))
+    await aligner.align_room(config, "office")
+    assert fake.writes == [(f"dev_{TRV}", -0.5)]
+
+
 async def test_recorded_setpoint_change_still_settles(hass, fake, freezer):
     """A setpoint changed 60 min before the restart: still 60 min to go."""
     freezer.move_to(_START)

@@ -423,12 +423,19 @@ next to its radiator: at 0.3–1 °C/h the gap was off by up to 1.2 °C (Lucie,
 Thomas). No alignment (nor readings recorded) while a pre-heat boosts
 (`Room.preheat_boosting`, measuring included until the boost is released): the
 valve held wide open drives the TRV far from the room; the window starts after
-the boost. Its release changes the setpoint, which restarts the settle time. The
-window and the setpoint age are seeded once per entity from the recorder (the
-last 120 min, every update: a TRV reading is an attribute), so a restart does
-not wait for a new window. A TRV's readings are seeded only from its last offset
-write — the one persisted in `climate_manager_alignment`, or the last change of
-the vendor's offset entity (`offset_entity_id`, the Tado X `temperature_offset`
+the boost. Its release changes the setpoint, which restarts the settle time. An
+outage of the TRV or the room sensor (no state, unavailable, unknown, not a
+number) starts its readings over, and the TRV's settle time too, live and in the
+recorder seed: the last reading before it would otherwise hold across the gap, a
+flat window, and the offset be written the second the TRV returns, on that stale
+reading. The guest room TRV (68 outages in 10 days) came back from 11:14–15:34
+on 2026-11-26 reading its stale 19.0 °C (21.0 a minute later) and its offset
+went from −1.7 to −0.9 at once; 4 of its 6 writes were made that way. The window
+and the setpoint age are seeded once per entity from the recorder (the last 120
+min, every update: a TRV reading is an attribute), so a restart does not wait
+for a new window. A TRV's readings are seeded only from its last offset write —
+the one persisted in `climate_manager_alignment`, or the last change of the
+vendor's offset entity (`offset_entity_id`, the Tado X `temperature_offset`
 sensor) when later, a change made elsewhere: a restart right after a write must
 not correct the same gap twice. The persisted time matters: Tado X reported a
 write only at its next poll, so a restart 4 min after a write (Lucie's room,
