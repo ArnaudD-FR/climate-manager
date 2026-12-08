@@ -186,13 +186,17 @@ export class WsClient {
   /**
    * Subscribe to coordinator status push events.
    * Returns Promise<unsubscribe fn> — store and call on disconnect.
+   * Not resubscribed by the library after a reconnect: the panel does it
+   * (ClimateManagerPanel.refresh), retrying a failure.
    */
   subscribeStatus(
     callback: (status: StatusPayload) => void,
   ): Promise<() => void> {
-    return this.hass.connection.subscribeMessage<StatusPayload>(callback, {
-      type: "climate_manager/subscribe_status",
-    });
+    return this.hass.connection.subscribeMessage<StatusPayload>(
+      callback,
+      { type: "climate_manager/subscribe_status" },
+      { resubscribe: false },
+    );
   }
 
   /**

@@ -322,6 +322,17 @@ export interface Hass {
       subscribeMessage: Record<string, unknown>,
       options?: { resubscribe?: boolean },
     ): Promise<() => void>;
+    /** True while the WebSocket is open. */
+    readonly connected: boolean;
+    /** "ready": (re)connected; "disconnected": socket lost. */
+    addEventListener(
+      event: "ready" | "disconnected",
+      listener: () => void,
+    ): void;
+    removeEventListener(
+      event: "ready" | "disconnected",
+      listener: () => void,
+    ): void;
   };
   states: Record<
     string,

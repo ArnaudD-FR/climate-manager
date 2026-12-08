@@ -15,6 +15,16 @@
  * to coordinator push events via climate_manager/subscribe_status.
  * On disconnect: unsubscribes the status subscription.
  *
+ * Kept fresh by refresh(), not by the library's own resubscription: that
+ * one fails silently (HA restarting, Climate Manager not loaded yet) and
+ * the panel then shows the same status for good. So the subscription does
+ * not resubscribe; each WebSocket reconnect ("ready": after a machine
+ * suspend, a hidden tab, an HA restart) reloads config + status and
+ * subscribes again, retried every REFRESH_RETRY_MS until it all succeeds.
+ * A return to a visible page only reloads the status and checks the
+ * subscription: a config reload re-renders every tab and would reset an
+ * edit in progress at each app switch.
+ *
  * Renders an ha-tab-group: Overview / Rooms / Persons, then one tab per
  * zone (double click to rename) and an add-zone button.
  *
@@ -42,6 +52,9 @@ import "./components/rooms-tab.js";
 import "./components/persons-tab.js";
 import "./components/zone-tab.js";
 
+/** Wait before retrying a failed refresh (HA still starting…). */
+const REFRESH_RETRY_MS = 10_000;
+
 export class ClimateManagerPanel extends LitElement {
   // HA-injected properties
   @property({ attribute: false }) hass!: Hass;
@@ -52,7 +65,11 @@ export class ClimateManagerPanel extends LitElement {
   // Internal state
   @state() private _config: ClimateConfig | null = null;
   @state() private _status: StatusPayload | null = null;
-  @state() private _unsubStatus: Promise<() => void> | null = null;
+  /** Live status subscription (or one being set up); null when none. */
+  private _unsubStatus: Promise<(() => void) | null> | null = null;
+  private _retryTimer: number | undefined;
+  /** Config still to reload (asked by a refresh, not yet loaded). */
+  private _configStale = false;
   @state() private _wsError = false;
   @state() private _editingTabId: string | null = null;
   @state() private _tabNameInput = "";
@@ -179,20 +196,75 @@ export class ClimateManagerPanel extends LitElement {
         });
       }
     });
-    this._loadConfig();
-    this._loadStatus();
-    this._subscribeStatus();
+    this.hass.connection.addEventListener("ready", this._onReady);
+    this.hass.connection.addEventListener("disconnected", this._onDisconnected);
+    document.addEventListener("visibilitychange", this._onVisibility);
+    void this.refresh();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    if (this._unsubStatus) {
-      this._unsubStatus
-        .then((unsub) => unsub())
-        .catch(() => {
-          // Ignore errors during disconnect — connection may already be closed.
-        });
-      this._unsubStatus = null;
+    this.hass.connection.removeEventListener("ready", this._onReady);
+    this.hass.connection.removeEventListener(
+      "disconnected",
+      this._onDisconnected,
+    );
+    document.removeEventListener("visibilitychange", this._onVisibility);
+    window.clearTimeout(this._retryTimer);
+    const unsub = this._unsubStatus;
+    this._unsubStatus = null;
+    void unsub
+      ?.then((fn) => fn?.())
+      .catch(() => {
+        // Ignore errors during disconnect — connection may already be closed.
+      });
+  }
+
+  private _onReady = () => {
+    void this.refresh();
+  };
+
+  /**
+   * The subscription died with the socket. Never call its unsubscribe
+   * then: command ids restart at each connection, it would end another
+   * subscription.
+   */
+  private _onDisconnected = () => {
+    this._unsubStatus = null;
+  };
+
+  private _onVisibility = () => {
+    if (
+      document.visibilityState === "visible" &&
+      this.hass.connection.connected
+    ) {
+      void this.refresh(false);
+    }
+  };
+
+  /**
+   * Reload the config (unless `withConfig` is false) and the status, and
+   * make sure the status subscription is live; retried every
+   * REFRESH_RETRY_MS until it all succeeds.
+   *
+   * A subscribe still in flight when the socket closes never settles: that
+   * refresh then never ends, and the next "ready" starts a new one.
+   */
+  async refresh(withConfig = true): Promise<void> {
+    window.clearTimeout(this._retryTimer);
+    // A retry still owing the config keeps it, whoever runs it.
+    if (withConfig) this._configStale = true;
+    const done = await Promise.all([
+      this._configStale ? this._loadConfig() : true,
+      this._loadStatus(),
+      this._subscribeStatus(),
+    ]);
+    if (!done.every(Boolean) && this.isConnected) {
+      window.clearTimeout(this._retryTimer);
+      this._retryTimer = window.setTimeout(
+        () => void this.refresh(false),
+        REFRESH_RETRY_MS,
+      );
     }
   }
 
@@ -247,36 +319,50 @@ export class ClimateManagerPanel extends LitElement {
     }
   }
 
-  private async _loadConfig() {
+  /** Load the config; false on failure. */
+  private async _loadConfig(): Promise<boolean> {
     if (!this._ws) this._ws = new WsClient(this.hass);
     try {
       this._config = await this._ws.getConfig();
+      this._configStale = false;
+      this._wsError = false;
+      return true;
     } catch {
       // Config load failure is shown via the error banner on next render.
       this._wsError = true;
+      return false;
     }
   }
 
-  private async _loadStatus() {
+  /** Load the status; false on failure. */
+  private async _loadStatus(): Promise<boolean> {
     if (!this._ws) this._ws = new WsClient(this.hass);
     try {
       this._status = await this._ws.getStatus();
+      return true;
     } catch {
       // Non-fatal: subscribe_status push will populate status on next tick.
+      return false;
     }
   }
 
-  private _subscribeStatus() {
+  /** Subscribe to the status unless already subscribed; false on failure. */
+  private async _subscribeStatus(): Promise<boolean> {
     if (!this._ws) this._ws = new WsClient(this.hass);
-    this._unsubStatus = this._ws
-      .subscribeStatus((status) => {
-        this._status = status;
-        this._wsError = false;
-      })
-      .catch(() => {
-        this._wsError = true;
-        return () => {};
-      });
+    if (!this._unsubStatus) {
+      const pending: Promise<(() => void) | null> = this._ws
+        .subscribeStatus((status) => {
+          this._status = status;
+          this._wsError = false;
+        })
+        .catch(() => {
+          if (this._unsubStatus === pending) this._unsubStatus = null;
+          this._wsError = true;
+          return null;
+        });
+      this._unsubStatus = pending;
+    }
+    return (await this._unsubStatus) !== null;
   }
 
   /**
