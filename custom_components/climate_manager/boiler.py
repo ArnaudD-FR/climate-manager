@@ -154,6 +154,8 @@ class Boiler:
         self._cold: set[str] = set()
         # Set while a switch waits for the min on/off duration.
         self.waiting_until: datetime | None = None
+        # Last failed command and its cause, logged once while it lasts.
+        self._last_failure: str | None = None
 
     @property
     def is_on(self) -> bool | None:
@@ -337,11 +339,17 @@ class Boiler:
                 TRV_COMMAND_TIMEOUT,
             )
             return False
-        except Exception:  # noqa: BLE001
-            _LOGGER.warning(
-                "Failed to switch boiler %s %s",
-                self.entity_id,
-                "on" if on else "off",
+        except Exception as err:  # noqa: BLE001
+            # Retried at each tick: a lasting cause (a mode the entity
+            # rejects, 2026-12-07) is a warning once, then debug.
+            failure = f"{'on' if on else 'off'}: {err or type(err).__name__}"
+            log = (
+                _LOGGER.debug
+                if failure == self._last_failure
+                else _LOGGER.warning
             )
+            log("Failed to switch boiler %s %s", self.entity_id, failure)
+            self._last_failure = failure
             return False
+        self._last_failure = None
         return True

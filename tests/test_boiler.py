@@ -750,10 +750,20 @@ async def test_failed_switch_retried_next_tick(hass, freezer, caplog):
     tried = len(attempts)
     assert tried >= 1
     assert coordinator.boiler.is_on is False
-    assert f"Failed to switch boiler {SWITCH} on" in caplog.messages
+    failed = f"Failed to switch boiler {SWITCH} on: zigbee timeout"
 
+    def warned() -> int:
+        return sum(
+            r.levelno == logging.WARNING and r.getMessage() == failed
+            for r in caplog.records
+        )
+
+    assert warned() == 1
+
+    # Retried, the same cause not warned again.
     await _tick(hass, freezer, coordinator, "07:01")
     assert len(attempts) > tried
+    assert warned() == 1
 
 
 async def test_switch_timeout_logged_and_retried(hass, freezer, caplog):
