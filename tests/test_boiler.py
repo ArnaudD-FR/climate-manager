@@ -585,6 +585,24 @@ async def test_ws_set_boiler_config(hass, hass_ws_client):
         "min_off_minutes": 10,
     }
 
+    # Defaults follow the entity's modes: ViCare offers off / auto only.
+    hass.states.async_set(
+        CLIMATE_BOILER, "off", {"hvac_modes": ["off", "auto"]}
+    )
+    assert (await send(entity_id=CLIMATE_BOILER))["success"]
+    boiler = entry.runtime_data.runtime_config["boiler"]
+    assert (boiler["on_hvac_mode"], boiler["off_hvac_mode"]) == (
+        "auto",
+        "off",
+    )
+
+    # Offline (no hvac_modes): refused rather than a guessed mode.
+    hass.states.async_set(CLIMATE_BOILER, "unavailable")
+    assert not (await send(entity_id=CLIMATE_BOILER))["success"]
+    assert entry.runtime_data.runtime_config["boiler"] == boiler
+    hass.states.async_set(CLIMATE_BOILER, "auto", {"hvac_modes": ["auto"]})
+    assert not (await send(entity_id=CLIMATE_BOILER))["success"]
+
     assert (await send(entity_id=SWITCH, min_off_minutes=5))["success"]
     assert entry.runtime_data.runtime_config["boiler"] == {
         "entity_id": SWITCH,

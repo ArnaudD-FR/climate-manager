@@ -240,8 +240,10 @@ without a working valve asks for nothing) needs heat, for one of three reasons
   zone), whatever the period; it asks until back at the setpoint (hysteresis
   `Boiler._cold`, carried by rebuilds). No temperature, no such demand.
 
-A `climate` boiler toggles `hvac_mode` between `on_hvac_mode` / `off_hvac_mode`;
-a `switch` / `input_boolean` uses `turn_on` / `turn_off` (bounded by
+A `climate` boiler toggles `hvac_mode` between `on_hvac_mode` / `off_hvac_mode`
+(`set_boiler_config` defaults: `heat`, else the entity's first mode other than
+`off`, and `off`; an entity offering no such mode, e.g. offline, is refused); a
+`switch` / `input_boolean` uses `turn_on` / `turn_off` (bounded by
 `TRV_COMMAND_TIMEOUT`). Like the TRVs it is push-on-change: a command only when
 the demand changes, so a manual change stays until the next one. The first
 evaluation (startup, new entity) and a return online read the real entity state

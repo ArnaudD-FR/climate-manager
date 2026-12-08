@@ -1380,8 +1380,45 @@ _BOILER_READING_SENSORS = (
 )
 
 
+def _with_boiler_hvac_defaults(hass: HomeAssistant, msg: dict) -> dict:
+    """The payload with the omitted climate hvac modes filled in.
+
+    Taken from the entity's own hvac_modes, like the panel does: on is
+    "heat", else its first mode other than "off" (ViCare: off / auto);
+    off is "off". An entity without such a mode (offline: no hvac_modes)
+    leaves it None, refused by _boiler_config_error, rather than a
+    default the boiler would reject at each switch (2026-12-07).
+    """
+    entity_id = msg["entity_id"]
+    if not entity_id.startswith("climate."):
+        return msg
+    state = hass.states.get(entity_id)
+    modes = (state.attributes.get("hvac_modes") or []) if state else []
+    msg = dict(msg)
+    if "on_hvac_mode" not in msg:
+        msg["on_hvac_mode"] = (
+            DEFAULT_BOILER_ON_HVAC_MODE
+            if DEFAULT_BOILER_ON_HVAC_MODE in modes
+            else next(
+                (m for m in modes if m != DEFAULT_BOILER_OFF_HVAC_MODE),
+                None,
+            )
+        )
+    if "off_hvac_mode" not in msg:
+        msg["off_hvac_mode"] = (
+            DEFAULT_BOILER_OFF_HVAC_MODE
+            if DEFAULT_BOILER_OFF_HVAC_MODE in modes
+            else None
+        )
+    return msg
+
+
 def _boiler_config_error(hass: HomeAssistant, msg: dict) -> str | None:
-    """Validate a set_boiler_config payload against the live entity."""
+    """Validate a set_boiler_config payload against the live entity.
+
+    A climate payload has its hvac modes filled in already
+    (_with_boiler_hvac_defaults).
+    """
     entity_id = msg["entity_id"]
     if entity_id.split(".", 1)[0] not in BOILER_DOMAINS:
         return f"Boiler must be one of: {', '.join(BOILER_DOMAINS)}"
@@ -1397,7 +1434,9 @@ def _boiler_config_error(hass: HomeAssistant, msg: dict) -> str | None:
     hvac_modes = state.attributes.get("hvac_modes") or []
     for key in ("on_hvac_mode", "off_hvac_mode"):
         mode = msg.get(key)
-        if mode is not None and mode not in hvac_modes:
+        if mode is None:
+            return f"No hvac mode of {entity_id} for {key}: pick one"
+        if mode not in hvac_modes:
             return f"{mode} is not a hvac mode of {entity_id}"
     return None
 
@@ -1435,6 +1474,7 @@ def _make_ws_set_boiler_config(entry: ClimateManagerConfigEntry):
         if msg["entity_id"] is None:
             config.pop("boiler", None)
         else:
+            msg = _with_boiler_hvac_defaults(hass, msg)
             error = _boiler_config_error(hass, msg)
             if error is not None:
                 connection.send_error(
@@ -1451,12 +1491,8 @@ def _make_ws_set_boiler_config(entry: ClimateManagerConfigEntry):
                 ),
             }
             if msg["entity_id"].startswith("climate."):
-                boiler["on_hvac_mode"] = msg.get(
-                    "on_hvac_mode", DEFAULT_BOILER_ON_HVAC_MODE
-                )
-                boiler["off_hvac_mode"] = msg.get(
-                    "off_hvac_mode", DEFAULT_BOILER_OFF_HVAC_MODE
-                )
+                boiler["on_hvac_mode"] = msg["on_hvac_mode"]
+                boiler["off_hvac_mode"] = msg["off_hvac_mode"]
             # Optional sensors recorded with each pre-heat sample.
             for key in _BOILER_READING_SENSORS:
                 if msg.get(key):
