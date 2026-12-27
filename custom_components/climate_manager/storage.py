@@ -17,6 +17,7 @@ import copy
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
+from .calendars import migrate_calendars
 from .const import (
     DEFAULT_CONFIG,
     STORAGE_KEY,
@@ -156,6 +157,10 @@ class ClimateManagerStore:
             elif "preheat_lead_minutes" in person_cfg:
                 # New key already present — just remove the legacy key
                 person_cfg.pop("preheat_lead_minutes")
+
+        # Per-period calendar settings → named calendars the periods refer to.
+        for person_id, person_cfg in result.get("persons", {}).items():
+            migrate_calendars(person_id, person_cfg)
 
         # GAP-01 (Phase 12): migrate preheat_enabled from per-room to
         # per-zone scope.  Unconditionally pop the deprecated room key so it

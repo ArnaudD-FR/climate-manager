@@ -267,13 +267,18 @@ _DEFAULT_DAILY_PROGRAM: dict = {
 #                                   # used during even ISO weeks (parity == 0)
 #       "schedule_odd":  { ... },   # SCHED-03; same structure as schedule;
 #                                   # used during odd ISO weeks (parity == 1)
-#       "calendar_config": {        # CAL-01; sparse — absent = not using
-#                                   # Calendar mode (D-08, D-09). Shape:
-#                                   #   {"entity_id": "calendar.*",
-#                                   #    "event_means": "absent"|"present"}
-#                                   # default event_means = "absent".
-#                                   # Do NOT add to DEFAULT_CONFIG (D-09).
+#       "calendars": {              # sparse; see calendars.py. A calendar
+#         "<id>": {                 # nothing names any more is removed.
+#           "name": "<string>",
+#           "entity_id": "calendar.*",
+#           "event_means": "absent" | "present",
+#           "gap_handling": "exact" | "day_span" | "threshold",
+#           "gap_threshold_minutes": <int>,   # "threshold" only
+#         }
 #       },
+#       "calendar_id": "<id>",      # Calendar mode's calendar; timetable
+#                                   # periods {"state": "calendar"} carry
+#                                   # their own "calendar_id".
 #       "preheat_lead_minutes": 60, # CAL-04; sparse — absent = default 60.
 #                                   # Per-person, range 0–480 (D-10, D-11).
 #                                   # Do NOT add to DEFAULT_CONFIG (D-09).

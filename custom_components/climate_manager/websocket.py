@@ -84,6 +84,12 @@ if TYPE_CHECKING:
     from . import ClimateManagerConfigEntry
 
 from .boiler import boiler_candidates
+from .calendars import (
+    normalise_calendar,
+    prune_calendars,
+    schedule_periods,
+    unknown_calendar_ids,
+)
 from .const import (
     BOILER_DOMAINS,
     BOILER_MAX_MIN_MINUTES,
@@ -480,11 +486,19 @@ def _make_ws_set_person_config(entry: ClimateManagerConfigEntry):
           room_ids: list[str]
           schedule / schedule_even / schedule_odd: DailyProgram
           schedule_type: "single" | "even_odd"
-          calendar_config: {
+          calendars: {id: {
+            "name": str,
             "entity_id": str,       # must start with "calendar." (T-11-06)
             "event_means": "absent" | "present",
-          }
+            "gap_handling": "exact" | "day_span" | "threshold",
+            "gap_threshold_minutes": int (0-480, clamped),
+          }}: added or replaced by id, never removed by this command
+          calendar_id: str          # the Calendar mode's calendar
           wakeup_advance_minutes: int (0-480, clamped; D-02)
+
+        A calendar no timetable nor the Calendar mode names any more is
+        removed. An invalid calendar, or an unknown calendar_id, rejects
+        the whole message.
 
         T-03-09: same setdefault + update pattern as set_room_config.
         """
@@ -506,48 +520,38 @@ def _make_ws_set_person_config(entry: ClimateManagerConfigEntry):
                     "schedule_odd",
                     copy.deepcopy(current_person.get("schedule", {})),
                 )
-        # T-11-06 (ASVS V5): reject calendar_config whose entity_id does
-        # not start with "calendar." — prevents persisting or calling
-        # unintended entity targets (_prefetch_calendars prefix-checks
-        # too, but validate here at the trust boundary).
-        if "calendar_config" in incoming:
-            cal_cfg = incoming["calendar_config"]
-            eid = (
-                cal_cfg.get("entity_id", "")
-                if isinstance(cal_cfg, dict)
-                else ""
+        incoming.pop("calendar_config", None)
+        stored = entry.runtime_data.runtime_config.get("persons", {}).get(
+            msg["person_id"], {}
+        )
+        # T-11-06 (ASVS V5): only calendar entities and known meanings are
+        # stored — validated here, at the trust boundary.
+        calendars = dict(stored.get("calendars") or {})
+        sent = incoming.pop("calendars", {})
+        if not isinstance(sent, dict):
+            sent = {"": None}
+        for calendar_id, raw in sent.items():
+            calendar = normalise_calendar(raw)
+            if calendar is None or not calendar_id:
+                connection.send_error(
+                    msg["id"],
+                    websocket_api.ERR_INVALID_FORMAT,
+                    "Invalid calendar",
+                )
+                return
+            calendars[calendar_id] = calendar
+        unknown = unknown_calendar_ids(
+            [incoming, *schedule_periods(incoming)], calendars
+        )
+        if unknown:
+            connection.send_error(
+                msg["id"],
+                websocket_api.ERR_INVALID_FORMAT,
+                f"Unknown calendar_id: {', '.join(sorted(unknown))}",
             )
-            event_means = (
-                cal_cfg.get("event_means", "absent")
-                if isinstance(cal_cfg, dict)
-                else "absent"
-            )
-            if not (isinstance(eid, str) and eid.startswith("calendar.")):
-                incoming.pop("calendar_config")
-            elif event_means not in ("absent", "present"):
-                # T-11-06 (WR-03): reject invalid event_means values to
-                # prevent silent inversion of presence logic in schedule.py.
-                incoming.pop("calendar_config")
-            else:
-                # Validate gap_handling and gap_threshold_minutes.
-                # Sparse model: only normalize keys the client explicitly sent.
-                if "gap_handling" in cal_cfg:
-                    gap = cal_cfg["gap_handling"]
-                    if gap not in ("exact", "day_span", "threshold"):
-                        cal_cfg.pop("gap_handling")
-                        cal_cfg.pop("gap_threshold_minutes", None)
-                    elif gap == "threshold":
-                        try:
-                            thr = int(cal_cfg.get("gap_threshold_minutes", 30))
-                            cal_cfg["gap_threshold_minutes"] = max(
-                                0, min(480, thr)
-                            )
-                        except (TypeError, ValueError):
-                            cal_cfg["gap_threshold_minutes"] = 30
-                    else:
-                        cal_cfg.pop("gap_threshold_minutes", None)
-                else:
-                    cal_cfg.pop("gap_threshold_minutes", None)
+            return
+        if calendars:
+            incoming["calendars"] = calendars
         # D-02: legacy preheat_lead_minutes → wakeup_advance_minutes rename.
         # Map old key to new key so existing clients keep working.
         if "preheat_lead_minutes" in incoming:
@@ -565,11 +569,11 @@ def _make_ws_set_person_config(entry: ClimateManagerConfigEntry):
                 pass  # valid — keep
             else:
                 incoming.pop("wakeup_advance_minutes")
-        (
-            entry.runtime_data.runtime_config.setdefault("persons", {})
-            .setdefault(msg["person_id"], {})
-            .update(incoming)
-        )
+        person = entry.runtime_data.runtime_config.setdefault(
+            "persons", {}
+        ).setdefault(msg["person_id"], {})
+        person.update(incoming)
+        prune_calendars(person)
         await entry.runtime_data.store.async_save(
             entry.runtime_data.runtime_config
         )

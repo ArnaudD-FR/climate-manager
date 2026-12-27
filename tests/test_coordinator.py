@@ -2474,9 +2474,12 @@ async def test_calendar_last_read_carries_over_to_the_next_cycle(hass):
     coordinator._data.runtime_config["persons"] = {
         "person.lucie": {
             "mode": "calendar",
-            "calendar_config": {
-                "entity_id": "calendar.lucie",
-                "event_means": "absent",
+            "calendar_id": "c",
+            "calendars": {
+                "c": {
+                    "entity_id": "calendar.lucie",
+                    "event_means": "absent",
+                }
             },
             "wakeup_advance_minutes": 0,
             "room_ids": [],

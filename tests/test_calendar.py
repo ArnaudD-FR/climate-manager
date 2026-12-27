@@ -339,16 +339,18 @@ def test_wakeup_advance_day_span_uses_window_end():
 # ---------------------------------------------------------------------------
 
 
-def _make_calendar_schedule(entity_id: str, event_means: str) -> dict:
+def _calendars(entity_id: str, event_means: str = "absent") -> dict:
+    """A person's calendars holding one, under the id "c"."""
+    return {"c": {"entity_id": entity_id, "event_means": event_means}}
+
+
+def _make_calendar_schedule() -> dict:
     """Build a 7-day person schedule with one period per day: state='calendar'."""
     day_periods = [
         {
             "start": "00:00",
             "state": "calendar",
-            "calendar_config": {
-                "entity_id": entity_id,
-                "event_means": event_means,
-            },
+            "calendar_id": "c",
         }
     ]
     return {
@@ -372,7 +374,8 @@ def test_calendar_period_state_resolves():
     )
     person_config = {
         "mode": "scheduled",
-        "schedule": _make_calendar_schedule(entity_id, "absent"),
+        "schedule": _make_calendar_schedule(),
+        "calendars": _calendars(entity_id),
     }
 
     # With active event → person is absent
@@ -404,7 +407,8 @@ def test_calendar_period_state_missing_cache_defaults_absent():
     entity_id = "calendar.x"
     person_config = {
         "mode": "scheduled",
-        "schedule": _make_calendar_schedule(entity_id, "absent"),
+        "schedule": _make_calendar_schedule(),
+        "calendars": _calendars(entity_id),
     }
     # entity_id not in calendar_cache (empty dict)
     result = resolve_presence(
@@ -485,9 +489,12 @@ def _calendar_person_config(
     return {
         "mode": PRESENCE_CALENDAR,
         "room_ids": room_ids or [],
-        "calendar_config": {
-            "entity_id": entity_id,
-            "event_means": event_means,
+        "calendar_id": "c",
+        "calendars": {
+            "c": {
+                "entity_id": entity_id,
+                "event_means": event_means,
+            }
         },
         "wakeup_advance_minutes": DEFAULT_PREHEAT_LEAD_MINUTES,
     }
@@ -741,10 +748,7 @@ async def test_calendar_period_overrides_rooms(hass):
             {
                 "start": "00:00",
                 "state": "calendar",
-                "calendar_config": {
-                    "entity_id": cal_id,
-                    "event_means": "absent",
-                },
+                "calendar_id": "c",
             }
         ]
         for day in ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -774,6 +778,7 @@ async def test_calendar_period_overrides_rooms(hass):
             "mode": "scheduled",
             "room_ids": ["bedroom"],
             "schedule": calendar_period_schedule,
+            "calendars": _calendars(cal_id),
             "wakeup_advance_minutes": DEFAULT_PREHEAT_LEAD_MINUTES,
         }
     }
@@ -812,11 +817,11 @@ async def _setup_ws_entry(hass) -> MockConfigEntry:
 
 
 async def test_ws_persists_calendar_config(hass, hass_ws_client):
-    """set_person_config with calendar_config persists entity_id + event_means.
+    """set_person_config with a calendar persists it and the mode's choice.
 
-    D-08: set_person_config persists calendar_config {entity_id, event_means}.
+    D-08: the Calendar mode names one of the person's calendars.
     D-09: additive sparse-merge — absent for non-Calendar persons.
-    Send calendar_config with mode=calendar; assert persisted to runtime_config.
+    Send a calendar with mode=calendar; assert persisted to runtime_config.
     """
     async_mock_service(hass, "climate", "set_hvac_mode")
     async_mock_service(hass, "climate", "set_temperature")
@@ -838,9 +843,13 @@ async def test_ws_persists_calendar_config(hass, hass_ws_client):
             "person_id": pid,
             "config": {
                 "mode": "calendar",
-                "calendar_config": {
-                    "entity_id": "calendar.x",
-                    "event_means": "present",
+                "calendar_id": "c",
+                "calendars": {
+                    "c": {
+                        "name": "Work",
+                        "entity_id": "calendar.x",
+                        "event_means": "present",
+                    }
                 },
             },
         }
@@ -851,9 +860,13 @@ async def test_ws_persists_calendar_config(hass, hass_ws_client):
     persisted = entry.runtime_data.runtime_config.get("persons", {}).get(
         pid, {}
     )
-    assert persisted.get("calendar_config") == {
-        "entity_id": "calendar.x",
-        "event_means": "present",
+    assert persisted["calendar_id"] == "c"
+    assert persisted["calendars"] == {
+        "c": {
+            "name": "Work",
+            "entity_id": "calendar.x",
+            "event_means": "present",
+        }
     }
 
 
@@ -890,12 +903,9 @@ async def test_ws_persists_preheat_lead_minutes(hass, hass_ws_client):
 
 
 async def test_ws_rejects_non_calendar_entity_id(hass, hass_ws_client):
-    """set_person_config with calendar_config.entity_id='light.*' not persisted.
+    """A calendar naming a non-calendar entity rejects the whole message.
 
-    T-11-06 (ASVS V5): entity_id not starting with 'calendar.' is rejected
-    before persistence. The invalid calendar_config must not appear in
-    runtime_config.persons; the person's calendar_config must remain absent
-    or unchanged.
+    T-11-06 (ASVS V5): nothing is persisted.
     """
     async_mock_service(hass, "climate", "set_hvac_mode")
     async_mock_service(hass, "climate", "set_temperature")
@@ -909,26 +919,20 @@ async def test_ws_rejects_non_calendar_entity_id(hass, hass_ws_client):
             "type": f"{DOMAIN}/set_person_config",
             "person_id": pid,
             "config": {
-                "calendar_config": {
-                    "entity_id": "light.kitchen",
-                    "event_means": "absent",
+                "calendar_id": "c",
+                "calendars": {
+                    "c": {
+                        "entity_id": "light.kitchen",
+                        "event_means": "absent",
+                    }
                 },
             },
         }
     )
-    # Consume the WS response (success or error — either is acceptable).
-    await client.receive_json()
+    msg = await client.receive_json()
 
-    # Command may succeed (dropping the invalid key) or return an error;
-    # the critical assertion is that light.kitchen is not persisted.
-    persisted = entry.runtime_data.runtime_config.get("persons", {}).get(
-        pid, {}
-    )
-    cal_cfg = persisted.get("calendar_config", {})
-    bad_entity = cal_cfg.get("entity_id", "")
-    assert not bad_entity.startswith("light."), (
-        f"Invalid entity_id 'light.kitchen' was persisted: {cal_cfg!r}"
-    )
+    assert msg["success"] is False
+    assert pid not in entry.runtime_data.runtime_config.get("persons", {})
 
 
 # ---------------------------------------------------------------------------
@@ -1170,9 +1174,12 @@ def test_next_occupied_calendar_without_a_coming_transition():
     def config(means):
         return {
             "mode": PRESENCE_CALENDAR,
-            "calendar_config": {
-                "entity_id": "calendar.school",
-                "event_means": means,
+            "calendar_id": "c",
+            "calendars": {
+                "c": {
+                    "entity_id": "calendar.school",
+                    "event_means": means,
+                }
             },
         }
 

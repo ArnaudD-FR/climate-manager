@@ -1906,27 +1906,34 @@ async def test_ws_subscribe_status_forwards_the_pushes(hass, hass_ws_client):
 async def test_ws_set_person_config_normalises_the_calendar(
     hass, hass_ws_client
 ):
-    """A calendar config is dropped for a non-calendar entity or an
-    unknown meaning; the gap handling keeps only what applies."""
+    """A calendar is refused for a non-calendar entity or an unknown
+    meaning; the gap handling keeps only what applies."""
     entry = await _setup_entry(hass)
     client = await hass_ws_client()
 
-    async def stored(calendar_config):
+    async def stored(calendar):
         msg = await _send(
             client,
             {
                 "type": f"{DOMAIN}/set_person_config",
                 "person_id": "person.lucie",
-                "config": {"calendar_config": calendar_config},
+                "config": {"calendar_id": "c", "calendars": {"c": calendar}},
             },
         )
-        assert msg["success"] is True
-        person = entry.runtime_data.runtime_config["persons"]["person.lucie"]
-        return person.pop("calendar_config", None)
+        persons = entry.runtime_data.runtime_config.get("persons", {})
+        if not msg["success"]:
+            assert msg["error"]["code"] == "invalid_format"
+            return None
+        return persons.pop("person.lucie")["calendars"]["c"]
 
-    school = {"entity_id": "calendar.school", "event_means": "absent"}
+    school = {
+        "name": "School",
+        "entity_id": "calendar.school",
+        "event_means": "absent",
+    }
     assert await stored({"entity_id": "sensor.school"}) is None
     assert await stored(dict(school, event_means="maybe")) is None
+    assert await stored(dict(school, name="  ")) == school
     assert (
         await stored(
             dict(school, gap_handling="weekly", gap_threshold_minutes=60)
@@ -1945,6 +1952,58 @@ async def test_ws_set_person_config_normalises_the_calendar(
         dict(school, gap_handling="day_span", gap_threshold_minutes=60)
     ) == dict(school, gap_handling="day_span")
     assert await stored(dict(school, gap_threshold_minutes=60)) == school
+
+
+async def test_ws_set_person_config_prunes_unused_calendars(
+    hass, hass_ws_client
+):
+    """A calendar stays while any timetable or the Calendar mode names it,
+    active or not; an unknown id is refused."""
+    entry = await _setup_entry(hass)
+    client = await hass_ws_client()
+
+    async def send(config):
+        return await _send(
+            client,
+            {
+                "type": f"{DOMAIN}/set_person_config",
+                "person_id": "person.lucie",
+                "config": config,
+            },
+        )
+
+    def person():
+        return entry.runtime_data.runtime_config["persons"]["person.lucie"]
+
+    def week(state, **extra):
+        return {"mon": [{"start": "00:00", "state": state, **extra}]}
+
+    calendar = {"entity_id": "calendar.school", "event_means": "absent"}
+    msg = await send(
+        {
+            "calendars": {"a": calendar, "b": calendar},
+            "calendar_id": "b",
+            "schedule_odd": week("calendar", calendar_id="a"),
+        }
+    )
+    assert msg["success"] is True
+    assert set(person()["calendars"]) == {"a", "b"}
+
+    # The inactive odd week and Calendar mode still count.
+    msg = await send({"schedule": week("present"), "mode": "scheduled"})
+    assert set(person()["calendars"]) == {"a", "b"}
+
+    # A period switched to present forgets its calendar.
+    msg = await send({"schedule_odd": week("present", calendar_id="a")})
+    assert msg["success"] is True
+    assert set(person()["calendars"]) == {"b"}
+    assert person()["schedule_odd"] == week("present")
+
+    before = copy.deepcopy(person())
+    msg = await send({"schedule": week("calendar", calendar_id="a")})
+    assert msg["success"] is False
+    assert msg["error"]["code"] == "invalid_format"
+    assert person() == before
 
 
 async def test_ws_set_person_config_mode_logged_on_the_live_person(

@@ -26,6 +26,7 @@ import datetime
 import logging
 import re
 
+from .calendars import calendar_settings
 from .const import (
     GAP_HANDLING_DAY_SPAN,
     GAP_HANDLING_THRESHOLD,
@@ -421,10 +422,10 @@ def resolve_presence(
         else:
             break
 
-    # Handle period state "calendar" (D-06, CAL-03 — per-period calendar_config)
+    # Handle period state "calendar" (D-06, CAL-03 — the period's calendar)
     # D-07: not recursive — calendar period inside calendar mode is not supported.
     if active_state == "calendar" and active_period is not None:
-        cal_cfg = active_period.get("calendar_config") or {}
+        cal_cfg = calendar_settings(person_config, active_period)
         entity_id = cal_cfg.get("entity_id", "")
         event_means = cal_cfg.get("event_means", "absent")
         events = (calendar_cache or {}).get(entity_id, [])
@@ -512,7 +513,7 @@ def _next_occupied_calendar(
         if start_of_local_day is not None
         else _local_day_fallback
     )
-    cal_cfg = person_config.get("calendar_config") or {}
+    cal_cfg = calendar_settings(person_config, person_config)
     entity_id = cal_cfg.get("entity_id", "")
     event_means = cal_cfg.get("event_means", "absent")
     raw_events = (calendar_cache or {}).get(entity_id, [])

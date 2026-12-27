@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
+from .calendars import calendar_settings, schedule_periods
 from .const import (
     DEFAULT_PREHEAT_LEAD_MINUTES,
     PRESENCE_ABSENT,
@@ -106,20 +107,11 @@ class PersonModeScheduled(PersonMode):
         # Covers the single-week layout ("schedule") and the even/odd layout
         # ("schedule_odd" / "schedule_even") — resolve_presence selects the
         # active week by parity, so both weeks must be pre-fetched.
-        cfg = person.person_config
-        for key in ("schedule", "schedule_odd", "schedule_even"):
-            schedule = cfg.get(key, {})
-            if not isinstance(schedule, dict):
-                continue
-            for day_slots in schedule.values():
-                if isinstance(day_slots, list):
-                    for slot in day_slots:
-                        if slot.get("state") == "calendar":
-                            eid = (slot.get("calendar_config") or {}).get(
-                                "entity_id"
-                            )
-                            if eid:
-                                await ctx.calendar_events(eid)
+        for slot in schedule_periods(person.person_config):
+            if slot.get("state") == "calendar":
+                cal = calendar_settings(person.person_config, slot)
+                if cal.get("entity_id"):
+                    await ctx.calendar_events(cal["entity_id"])
         return resolve_presence(
             person.person_config,
             ctx.now,
@@ -156,7 +148,7 @@ class PersonModeCalendar(PersonMode):
 
     async def is_present(self, ctx: "EvalContext") -> bool:
         person = self.person
-        cal_cfg: dict = person.calendar_config or {}
+        cal_cfg: dict = person.calendar_config
         eid: str = cal_cfg.get("entity_id", "")
         events = await ctx.calendar_events(eid)
 
@@ -228,7 +220,7 @@ class Person:
     - person_id: the HA entity ID (e.g. "person.alice")
     - hass: HomeAssistant instance (needed by PersonModeHA)
     - person_config: full person config dict (for schedule/calendar modes)
-    - calendar_config: shortcut to person_config["calendar_config"]
+    - calendar_config: the Calendar mode's calendar settings
     - room_ids: list of room/area IDs this person is assigned to
     - _mode: the active PersonMode subclass instance
     - _last_home: bool | None — last evaluated presence result (D-10 anti-spam)
@@ -251,15 +243,17 @@ class Person:
         self.person_id: str = person_id
         self.hass = hass
         self.person_config: dict = person_config or {}
-        self.calendar_config: dict = (
-            self.person_config.get("calendar_config", {}) or {}
-        )
         self.room_ids: list[str] = room_ids or []
         self._last_home: bool | None = None
 
         # Build mode from config; default to scheduled if key absent.
         mode_key = self.person_config.get("mode", PRESENCE_AUTOMATIC)
         self._mode: PersonMode = _make_mode(self, mode_key)
+
+    @property
+    def calendar_config(self) -> dict:
+        """Settings of the Calendar mode's calendar."""
+        return calendar_settings(self.person_config, self.person_config)
 
     async def evaluate(self, ctx: "EvalContext") -> bool:
         """Return True if this person is currently home.

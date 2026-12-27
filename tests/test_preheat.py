@@ -202,9 +202,12 @@ def test_next_occupied_calendar_absent():
     event_end = "2026-06-01T17:00:00+00:00"
     person = {
         "mode": "calendar",
-        "calendar_config": {
-            "entity_id": "calendar.work",
-            "event_means": "absent",
+        "calendar_id": "c",
+        "calendars": {
+            "c": {
+                "entity_id": "calendar.work",
+                "event_means": "absent",
+            }
         },
     }
     calendar_cache = {
@@ -234,9 +237,12 @@ def test_next_occupied_calendar_present():
     now = _dt(2026, 6, 1, 6, 0)
     person = {
         "mode": "calendar",
-        "calendar_config": {
-            "entity_id": "calendar.gym",
-            "event_means": "present",
+        "calendar_id": "c",
+        "calendars": {
+            "c": {
+                "entity_id": "calendar.gym",
+                "event_means": "present",
+            }
         },
     }
     calendar_cache = {
