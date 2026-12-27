@@ -33,6 +33,8 @@
 
   const mockHass = {
     connection: {
+      addEventListener() {},
+      removeEventListener() {},
       sendMessagePromise(msg) {
         if (msg.type === 'climate_manager/get_config')
           return Promise.resolve(JSON.parse(JSON.stringify(CONFIG)));
