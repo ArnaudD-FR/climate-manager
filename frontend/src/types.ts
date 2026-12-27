@@ -7,11 +7,11 @@
  */
 
 /**
- * Calendar-based presence configuration shared by PersonConfig and per-period
- * calendar state periods. Defines which HA calendar entity to watch, what an
+ * A person's named calendar: which HA calendar entity to watch, what an
  * active event means for presence, and how gaps between events are treated.
  */
-export interface CalendarConfig {
+export interface Calendar {
+  name: string;
   entity_id: string;
   event_means: "absent" | "present";
   /** How gaps between consecutive events are treated. Default: "exact". */
@@ -30,18 +30,16 @@ export interface CalendarConfig {
  * `period.mode` without checking the
  * discriminant, preventing silent undefined rendering (WR-03).
  *
- * Phase 11 (D-06): presence periods with state "calendar" may carry an
- * optional calendar_config for per-period calendar entity + event_means.
+ * Presence periods with state "calendar" name one of the person's calendars.
  */
 export type Period =
-  | { start: string; mode: string; state?: never }
+  | { start: string; mode: string; state?: never; calendar_id?: never }
   | {
       start: string;
       state: string;
       mode?: never;
-      // Phase 11 (D-06): per-period calendar config (only used when
-      // state === "calendar")
-      calendar_config?: CalendarConfig;
+      /** Only when state === "calendar"; absent = not chosen. */
+      calendar_id?: string;
     };
 
 /** Seven-day program map keyed by lowercase day abbreviation. */
@@ -73,8 +71,10 @@ export interface PersonConfig {
   schedule_type?: "single" | "even_odd";
   schedule_even?: DailyProgram;
   schedule_odd?: DailyProgram;
-  // Phase 11: calendar presence mode (D-08, D-09)
-  calendar_config?: CalendarConfig;
+  /** Named calendars, by id; the backend removes the unused ones. */
+  calendars?: Record<string, Calendar>;
+  /** The Calendar mode's calendar. */
+  calendar_id?: string;
   // Phase 11/12 (D-02): wake-up advance in minutes; absent = 60.
   // Backend key was renamed; coordinator reads old key with fallback.
   wakeup_advance_minutes?: number;

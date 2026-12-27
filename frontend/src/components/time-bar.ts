@@ -21,7 +21,9 @@
  *   Copy              → store day's periods in panel-local _clipboard
  *   Paste             → overwrite target day, emit periods-changed immediately
  *
- * Emits CustomEvent "periods-changed" { dayIndex, periods } on interaction end.
+ * Emits CustomEvent "periods-changed" { dayIndex, periods } on interaction end,
+ * and "calendar-new" { dayIndex, periods } when a new calendar is asked for
+ * (the period names NEW_CALENDAR until the parent has created it).
  * Never calls WebSocket — presentational + interaction only.
  */
 
@@ -34,8 +36,10 @@ import {
   PERIOD_COLORS,
   PRESENCE_COLORS,
   PERIOD_DISPLAY_NAMES,
+  type Calendar,
   type Period,
 } from "../types.js";
+import { NEW_CALENDAR, presencePeriod } from "../calendars.js";
 
 // ---------------------------------------------------------------------------
 // Internal drag state
@@ -89,6 +93,9 @@ export class ClimateManagerTimeBar extends LitElement {
 
   /** "schedule" (4 period modes) or "presence" (present / absent). */
   @property({ type: String }) mode: "schedule" | "presence" = "schedule";
+
+  /** The person's calendars, offered as period states (presence mode). */
+  @property({ attribute: false }) calendars: Record<string, Calendar> = {};
 
   // ----- internal state ---------------------------------------------------
   @state() private _clipboard: Period[] | null = null;
@@ -400,12 +407,9 @@ export class ClimateManagerTimeBar extends LitElement {
       this.mode === "presence"
         ? period.state ?? "absent"
         : period.mode ?? "frost_protection";
-    if (key === "calendar" && "calendar_config" in period) {
-      const entityId = period.calendar_config?.entity_id;
-      if (entityId) {
-        const name = entityId.replace(/^calendar\./, "").replace(/_/g, " ");
-        return `Calendar: ${name}`;
-      }
+    if (key === "calendar" && "state" in period) {
+      const calendar = this.calendars[period.calendar_id ?? ""];
+      if (calendar) return calendar.name;
     }
     return PERIOD_DISPLAY_NAMES[key] ?? key;
   }
@@ -474,7 +478,12 @@ export class ClimateManagerTimeBar extends LitElement {
       for (let i = 0; i < pDay.length; i++) {
         const p = pDay[i];
         const c = cDay[i];
-        if (p.start !== c.start || p.mode !== c.mode || p.state !== c.state) {
+        if (
+          p.start !== c.start ||
+          p.mode !== c.mode ||
+          p.state !== c.state ||
+          ("state" in p && "state" in c && p.calendar_id !== c.calendar_id)
+        ) {
           return false;
         }
       }
@@ -488,15 +497,19 @@ export class ClimateManagerTimeBar extends LitElement {
 
   private _modeOptions(): Array<{ key: string; label: string; color: string }> {
     if (this.mode === "presence") {
-      // Phase 11 (D-17): "calendar" is a selectable period state but NOT
-      // part of PRESENCE_CYCLE (click/drag cycling). It is only reachable
-      // via this popup's Change mode options (Landmine 6).
+      // Calendars are selectable period states but NOT part of
+      // PRESENCE_CYCLE: only this popup reaches them (Landmine 6).
       return [
         { key: "present", label: "Present", color: PRESENCE_COLORS["present"] },
         { key: "absent", label: "Absent", color: PRESENCE_COLORS["absent"] },
+        ...Object.entries(this.calendars).map(([id, calendar]) => ({
+          key: `calendar:${id}`,
+          label: calendar.name,
+          color: PRESENCE_COLORS["calendar"],
+        })),
         {
-          key: "calendar",
-          label: "Calendar",
+          key: `calendar:${NEW_CALENDAR}`,
+          label: "New calendar…",
           color: PRESENCE_COLORS["calendar"],
         },
       ];
@@ -511,6 +524,24 @@ export class ClimateManagerTimeBar extends LitElement {
       { key: "normal", label: "Normal", color: PERIOD_COLORS["normal"] },
       { key: "comfort", label: "Comfort", color: PERIOD_COLORS["comfort"] },
     ];
+  }
+
+  /** The period a popup option makes: "calendar:<id>" or a state / mode. */
+  private _periodFor(start: string, key: string): Period {
+    if (this.mode !== "presence") return { start, mode: key };
+    const [state, ...id] = key.split(":");
+    return presencePeriod(start, state, id.join(":"));
+  }
+
+  /** Emit the day's new periods, or ask for the new calendar first. */
+  private _emitChoice(dayIndex: number, periods: Period[], key: string) {
+    if (key !== `calendar:${NEW_CALENDAR}`) {
+      this._emitChange(dayIndex, periods);
+      return;
+    }
+    this.dispatchEvent(
+      new CustomEvent("calendar-new", { detail: { dayIndex, periods } }),
+    );
   }
 
   private _closePopup() {
@@ -552,20 +583,19 @@ export class ClimateManagerTimeBar extends LitElement {
     const { dayIndex, snappedMinutes } = this._popup;
 
     const day = [...(this.days[dayIndex] ?? [])];
-    const newPeriod: Period =
-      this.mode === "presence"
-        ? { start: this._minutesToHHMM(snappedMinutes ?? 0), state: modeKey }
-        : { start: this._minutesToHHMM(snappedMinutes ?? 0), mode: modeKey };
-
-    // Insert and remove zero-width duplicates
-    day.push(newPeriod);
-    const sorted = day.sort((a, b) => a.start.localeCompare(b.start));
-    const deduped = sorted.filter(
-      (p, i) => i === 0 || p.start !== sorted[i - 1].start,
+    const newPeriod = this._periodFor(
+      this._minutesToHHMM(snappedMinutes ?? 0),
+      modeKey,
     );
 
+    // Insert, replacing a period with the same start (zero width)
+    const sorted = [
+      ...day.filter((p) => p.start !== newPeriod.start),
+      newPeriod,
+    ].sort((a, b) => a.start.localeCompare(b.start));
+
     this._closePopup();
-    this._emitChange(dayIndex, deduped);
+    this._emitChoice(dayIndex, sorted, modeKey);
   }
 
   // -----------------------------------------------------------------------
@@ -601,17 +631,12 @@ export class ClimateManagerTimeBar extends LitElement {
     if (!seg) return;
 
     // Rebuild the periods array, replacing this segment's mode/state
-    const newPeriods = (this.days[dayIndex] ?? []).map((p) => {
-      if (p.start !== seg.period.start) return p;
-      if (this.mode !== "presence") return { start: p.start, mode: modeKey };
-      // Keep calendar_config (presence periods); never mix mode and state.
-      return p.state !== undefined
-        ? { ...p, state: modeKey }
-        : { start: p.start, state: modeKey };
-    });
+    const newPeriods = (this.days[dayIndex] ?? []).map((p) =>
+      p.start === seg.period.start ? this._periodFor(p.start, modeKey) : p,
+    );
 
     this._closePopup();
-    this._emitChange(dayIndex, newPeriods);
+    this._emitChoice(dayIndex, newPeriods, modeKey);
   }
 
   private _onDeleteSegment() {
@@ -691,7 +716,7 @@ export class ClimateManagerTimeBar extends LitElement {
     // Build the two replacement periods
     const firstHalf: Period =
       this.mode === "presence"
-        ? { start: seg.period.start, state: currentType }
+        ? { ...seg.period, state: currentType, mode: undefined }
         : { start: seg.period.start, mode: currentType };
     const secondHalf: Period =
       this.mode === "presence"
@@ -1140,7 +1165,7 @@ export class ClimateManagerTimeBar extends LitElement {
       const timeRange = `${start} – ${end}`;
       const modeLabel =
         this.mode === "presence"
-          ? seg.period.state ?? "absent"
+          ? this._labelForPeriod(seg.period)
           : seg.period.mode?.replace(/_/g, " ") ?? "frost protection";
       const duration = seg.endMin - seg.startMin;
       const canSplit = duration >= 30;

@@ -292,6 +292,38 @@ customElements.define(
   },
 );
 
+/** ha-dialog: a centred box over a scrim while open. */
+customElements.define(
+  "ha-dialog",
+  class extends Stub {
+    static props = ["open"];
+    render() {
+      const title = this.getAttribute("header-title") || "";
+      this.shadowRoot.innerHTML = this.open
+        ? `<div style="position:fixed;inset:0;z-index:100;
+            display:flex;align-items:center;justify-content:center;
+            background:rgba(0,0,0,0.4)">
+            <div style="width:min(560px,92vw);padding:24px;
+              border-radius:24px;background:var(--card-background-color)">
+              <h2 style="margin:0 0 16px;font-size:20px">${title}</h2>
+              <slot></slot><slot name="footer"></slot></div></div>`
+        : "";
+      if (!this.open && this._wasOpen) fire(this, "closed");
+      this._wasOpen = this.open;
+    }
+  },
+);
+customElements.define(
+  "ha-dialog-footer",
+  class extends Stub {
+    render() {
+      this.shadowRoot.innerHTML = `<div style="display:flex;gap:12px;
+        justify-content:flex-end"><slot name="secondaryAction"></slot>
+        <slot name="primaryAction"></slot></div>`;
+    }
+  },
+);
+
 /** A native input firing value-changed, for date / time / text. */
 class NativeInput extends Stub {
   static props = ["value", "label"];

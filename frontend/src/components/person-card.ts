@@ -18,7 +18,7 @@ import { property, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
 
 import type {
-  CalendarConfig,
+  Calendar,
   PersonConfig,
   DailyProgram,
   Period,
@@ -40,13 +40,19 @@ import {
 import {
   haAreaAdd,
   haButton,
-  haEntity,
   haItemChip,
   haNumber,
   haSelect,
 } from "../ha-controls.js";
 import { navigateTo } from "../ha-nav.js";
 import { scrollCardIntoView } from "../panel-route.js";
+import {
+  NEW_CALENDAR,
+  assignCalendar,
+  calendarsToRestore,
+  newCalendarId,
+} from "../calendars.js";
+import "./calendar-dialog.js";
 import "./time-bar.js";
 
 // Presence mode constants (D-21)
@@ -137,6 +143,14 @@ export class PersonCard extends LitElement {
   // D-22 (fresh-install fix): guard so schedule seed fires at most once
   // per component instance (not on every config re-render).
   private _scheduleSeeded = false;
+  /** Calendar window open, and what Save does. */
+  @state() private _dialog: {
+    heading: string;
+    calendar?: Calendar;
+    save: (calendar: Calendar) => void;
+  } | null = null;
+  // Calendars seen since the card exists (see calendarsToRestore).
+  private _seenCalendars: Record<string, Calendar> = {};
 
   // Memoize days array — same pattern as global-settings-tab to prevent
   // time-bar drag-preview from clearing on status-only re-renders.
@@ -182,6 +196,9 @@ export class PersonCard extends LitElement {
   }
 
   willUpdate(changedProperties: PropertyValues) {
+    if (changedProperties.has("config")) {
+      Object.assign(this._seenCalendars, this.config?.calendars);
+    }
     // A route change no card toggle caused: only the URL card is open.
     if (changedProperties.has("routeSeq")) this._expanded = this.autoExpand;
   }
@@ -320,7 +337,22 @@ export class PersonCard extends LitElement {
         margin: 6px 0 12px;
       }
 
-      /* Calendar config block inline row (D-11, D-16) */
+      .calendar-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .calendar-name {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .calendar-row .schedule-hint {
+        margin: 0;
+      }
+
+      /* Wake-up advance row */
       .preheat-row {
         display: flex;
         align-items: center;
@@ -443,14 +475,40 @@ export class PersonCard extends LitElement {
       dayIndex: number;
       periods: Period[];
     };
+    e.stopPropagation();
     // D-11, D-12: write to the active week's schedule field only.
-    const isEvenOdd = (this.config.schedule_type ?? "single") === "even_odd";
-    const activeSchedule = isEvenOdd
-      ? this._activeWeek === "even"
-        ? this.config.schedule_even
-        : this.config.schedule_odd
-      : this.config.schedule;
-    const base: DailyProgram = activeSchedule ?? {
+    const field = this._scheduleField();
+    const program = this._withDay(field, dayIndex, periods);
+    const restored = calendarsToRestore(
+      program,
+      this.config?.calendars ?? {},
+      this._seenCalendars,
+    );
+    await this._savePerson({
+      [field]: program,
+      ...(Object.keys(restored).length ? { calendars: restored } : {}),
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Calendars
+  // -----------------------------------------------------------------------
+
+  /** The schedule field the time bar shows. */
+  private _scheduleField(): "schedule" | "schedule_even" | "schedule_odd" {
+    if ((this.config?.schedule_type ?? "single") !== "even_odd") {
+      return "schedule";
+    }
+    return this._activeWeek === "even" ? "schedule_even" : "schedule_odd";
+  }
+
+  /** `field`'s program with one day replaced. */
+  private _withDay(
+    field: "schedule" | "schedule_even" | "schedule_odd",
+    dayIndex: number,
+    periods: Period[],
+  ): DailyProgram {
+    const base: DailyProgram = this.config?.[field] ?? {
       mon: [],
       tue: [],
       wed: [],
@@ -459,32 +517,12 @@ export class PersonCard extends LitElement {
       sat: [],
       sun: [],
     };
-    const updated: DailyProgram = { ...base };
-    updated[dayIndexToKey(dayIndex)] = periods;
-    const field = isEvenOdd
-      ? this._activeWeek === "even"
-        ? "schedule_even"
-        : "schedule_odd"
-      : "schedule";
-    try {
-      await this.ws.setPersonConfig(this.personId, {
-        [field]: updated,
-      });
-      await this.panel.reloadConfig();
-      this.panel.showToast("Saved", false);
-    } catch {
-      this.panel.showToast("Save failed — retrying...", true);
-    }
-    e.stopPropagation();
+    return { ...base, [dayIndexToKey(dayIndex)]: periods };
   }
 
-  // Calendar config save handlers (D-09 auto-save pattern, no Save button)
-
-  private async _saveCalendarConfig(newCfg: CalendarConfig) {
+  private async _savePerson(config: Partial<PersonConfig>) {
     try {
-      await this.ws.setPersonConfig(this.personId, {
-        calendar_config: newCfg,
-      });
+      await this.ws.setPersonConfig(this.personId, config);
       await this.panel.reloadConfig();
       this.panel.showToast("Saved", false);
     } catch {
@@ -492,114 +530,72 @@ export class PersonCard extends LitElement {
     }
   }
 
-  /**
-   * Render the shared calendar configuration block (entity select, event
-   * means, gap handling, threshold). Used both for the person-level Calendar
-   * mode and for per-period calendar state periods in the schedule.
-   *
-   * @param cfg     Current CalendarConfig value (undefined = nothing saved yet)
-   * @param entityIds  Available calendar.* entity IDs from hass.states
-   * @param onChange   Called with the merged config whenever any field changes
-   */
-  private _renderCalendarConfigBlock(
-    cfg: CalendarConfig | undefined,
-    entityIds: string[],
-    onChange: (newCfg: CalendarConfig) => void,
-  ) {
-    const entityId = cfg?.entity_id ?? "";
-    const eventMeans = cfg?.event_means ?? "absent";
-    const gapHandling = cfg?.gap_handling ?? "exact";
-    const gapThreshold = cfg?.gap_threshold_minutes ?? 30;
-
-    const guardedChange = (patch: Partial<CalendarConfig>) => {
-      if (!entityId && !("entity_id" in patch)) {
-        this.panel.showToast(
-          "Select a calendar entity first before changing this setting.",
-          true,
-        );
-        return;
-      }
-      const merged: CalendarConfig = {
-        ...(cfg ?? { entity_id: "", event_means: "absent" }),
-        ...patch,
-      };
-      if (merged.gap_handling !== "threshold") {
-        delete merged.gap_threshold_minutes;
-      }
-      onChange(merged);
+  /** "New calendar…" chosen for a period: create it and assign it. */
+  private _onCalendarNew(e: CustomEvent) {
+    const { dayIndex, periods } = e.detail as {
+      dayIndex: number;
+      periods: Period[];
     };
+    const field = this._scheduleField();
+    this._dialog = {
+      heading: "New calendar",
+      save: (calendar) => {
+        const id = newCalendarId();
+        void this._savePerson({
+          calendars: { [id]: calendar },
+          [field]: this._withDay(field, dayIndex, assignCalendar(periods, id)),
+        });
+      },
+    };
+  }
 
+  /** New calendar for the Calendar mode. */
+  private _onModeCalendarNew() {
+    this._dialog = {
+      heading: "New calendar",
+      save: (calendar) => {
+        const id = newCalendarId();
+        void this._savePerson({
+          calendar_id: id,
+          calendars: { [id]: calendar },
+        });
+      },
+    };
+  }
+
+  private _onCalendarEdit(id: string, calendar: Calendar) {
+    this._dialog = {
+      heading: "Edit calendar",
+      calendar,
+      save: (changed) =>
+        void this._savePerson({ calendars: { [id]: changed } }),
+    };
+  }
+
+  private _renderCalendars() {
+    const calendars = Object.entries(this.config?.calendars ?? {});
+    if (calendars.length === 0) return "";
     return html`
-      <div class="section-label" title="Calendar entity for presence">
-        Calendar source
-      </div>
-      <div class="select-wrapper">
-        ${entityIds.length === 0
-          ? html`<p class="schedule-hint">
-              No calendar entities found in Home Assistant.
-            </p>`
-          : haEntity(
-              this.panel.hass,
-              entityId,
-              { include_entities: entityIds },
-              (newId) => {
-                if (!newId) return;
-                onChange({
-                  ...(cfg ?? { event_means: "absent" }),
-                  entity_id: newId,
-                });
-              },
-              { cls: "mode-select", placeholder: "Select a calendar" },
-            )}
-      </div>
-      <div class="section-label">Event means</div>
-      <div class="select-wrapper">
-        ${haSelect(
-          this.panel.hass,
-          eventMeans,
-          [
-            { value: "absent", label: "Absent during events" },
-            { value: "present", label: "Present during events" },
-          ],
-          (means) =>
-            guardedChange({ event_means: means as "absent" | "present" }),
-          { cls: "mode-select" },
-        )}
-      </div>
-      <div class="section-label">Gap handling</div>
-      <div class="select-wrapper">
-        ${haSelect(
-          this.panel.hass,
-          gapHandling,
-          [
-            { value: "exact", label: "Return home between events" },
-            {
-              value: "day_span",
-              label: "Absent all day (first to last event)",
-            },
-            { value: "threshold", label: "Return home in long gaps only" },
-          ],
-          (gap) =>
-            guardedChange({
-              gap_handling: gap as "exact" | "day_span" | "threshold",
-            }),
-          { cls: "mode-select" },
-        )}
-      </div>
-      ${gapHandling === "threshold"
-        ? html`
-            <div class="section-label">Minimum gap to return home</div>
-            <div class="preheat-row">
-              ${haNumber(
-                this.panel.hass,
-                gapThreshold,
-                { min: 0, max: 480, step: 5, unit: "min" },
-                (val) => guardedChange({ gap_threshold_minutes: val }),
-                { cls: "minutes" },
-              )}
+      <div class="section-label">Calendars</div>
+      ${calendars.map(
+        ([id, calendar]) => html`
+          <div class="calendar-row">
+            <ha-icon icon="mdi:calendar"></ha-icon>
+            <div class="calendar-name">
+              ${calendar.name}
+              <div class="schedule-hint">
+                ${(this.panel.hass?.states[calendar.entity_id]?.attributes
+                  ?.friendly_name as string | undefined) ?? calendar.entity_id}
+                · ${calendar.event_means === "present" ? "present" : "absent"}
+                during events
+              </div>
             </div>
-          `
-        : ""}
+            ${haButton("Edit", () => this._onCalendarEdit(id, calendar), {
+              icon: "mdi:pencil",
+            })}
+          </div>
+        `,
+      )}
     `;
   }
 
@@ -614,52 +610,6 @@ export class PersonCard extends LitElement {
       } catch {
         this.panel.showToast("Save failed — retrying...", true);
       }
-    }
-  }
-
-  /**
-   * Save handler for per-period calendar config changes (D-06).
-   * Updates the period's own calendar_config within the schedule.
-   */
-  private async _onPeriodCalendarConfigChange(
-    dayIndex: number,
-    periodStart: string,
-    newCalendarConfig: CalendarConfig,
-  ) {
-    const scheduleType = this.config?.schedule_type ?? "single";
-    const isEvenOdd = scheduleType === "even_odd";
-    const activeSchedule = isEvenOdd
-      ? this._activeWeek === "even"
-        ? this.config.schedule_even
-        : this.config.schedule_odd
-      : this.config.schedule;
-    const base: DailyProgram = activeSchedule ?? {
-      mon: [],
-      tue: [],
-      wed: [],
-      thu: [],
-      fri: [],
-      sat: [],
-      sun: [],
-    };
-    const dayKey = dayIndexToKey(dayIndex);
-    const updatedDay = (base[dayKey] ?? []).map((p) =>
-      p.start === periodStart && "state" in p
-        ? { ...p, calendar_config: newCalendarConfig }
-        : p,
-    );
-    const updated: DailyProgram = { ...base, [dayKey]: updatedDay };
-    const field = isEvenOdd
-      ? this._activeWeek === "even"
-        ? "schedule_even"
-        : "schedule_odd"
-      : "schedule";
-    try {
-      await this.ws.setPersonConfig(this.personId, { [field]: updated });
-      await this.panel.reloadConfig();
-      this.panel.showToast("Saved", false);
-    } catch {
-      this.panel.showToast("Save failed — retrying...", true);
     }
   }
 
@@ -786,11 +736,6 @@ export class PersonCard extends LitElement {
       (r) => !currentRoomIds.includes(r.id),
     );
 
-    // D-15: calendar entity list from hass.states filtered to calendar.*
-    const calendarEntityIds = Object.keys(this.panel.hass?.states ?? {})
-      .filter((id) => id.startsWith("calendar."))
-      .sort();
-
     const renderChip = (room: RoomChoice) =>
       haItemChip(
         room.name,
@@ -884,17 +829,32 @@ export class PersonCard extends LitElement {
                   : html`<p class="schedule-hint">
                       ${isCalendar
                         ? "Presence determined by calendar events on the" +
-                          " selected entity."
+                          " selected calendar."
                         : presenceModeHint(currentMode, this.hasDeviceTrackers)}
                     </p>`}
 
-                <!-- 3. Calendar config block (Calendar mode only) -->
+                <!-- 3. Calendar choice (Calendar mode only) -->
                 ${isCalendar
                   ? html`
-                      ${this._renderCalendarConfigBlock(
-                        this.config?.calendar_config,
-                        calendarEntityIds,
-                        (newCfg) => void this._saveCalendarConfig(newCfg),
+                      <div class="section-label">Calendar</div>
+                      ${Object.keys(this.config?.calendars ?? {}).length
+                        ? html`<div class="select-wrapper">
+                            ${haSelect(
+                              this.panel.hass,
+                              this.config?.calendar_id ?? "",
+                              Object.entries(this.config?.calendars ?? {}).map(
+                                ([value, c]) => ({ value, label: c.name }),
+                              ),
+                              (id) =>
+                                void this._savePerson({ calendar_id: id }),
+                              { cls: "mode-select" },
+                            )}
+                          </div>`
+                        : ""}
+                      ${haButton(
+                        "New calendar…",
+                        () => this._onModeCalendarNew(),
+                        { icon: "mdi:plus" },
                       )}
                       <div class="section-label">Wake-up advance</div>
                       <div class="preheat-row">
@@ -975,69 +935,11 @@ export class PersonCard extends LitElement {
                               ? this._daysEven
                               : this._daysOdd
                             : this._days}
+                          .calendars=${this.config?.calendars ?? {}}
                           @periods-changed=${this._onSchedulePeriodsChanged}
+                          @calendar-new=${this._onCalendarNew}
                         ></climate-manager-time-bar>
                       </div>
-                      ${(() => {
-                        // D-17: render inline calendar config for each
-                        // period with state "calendar" in the active schedule.
-                        const activeDays = isEvenOdd
-                          ? this._activeWeek === "even"
-                            ? this._daysEven
-                            : this._daysOdd
-                          : this._days;
-                        const calPeriods: Array<{
-                          dayIndex: number;
-                          period: (typeof activeDays)[0][0];
-                        }> = [];
-                        activeDays.forEach((dayPeriods, dayIndex) => {
-                          dayPeriods.forEach((p) => {
-                            if ("state" in p && p.state === "calendar") {
-                              calPeriods.push({ dayIndex, period: p });
-                            }
-                          });
-                        });
-                        const DAY_NAMES = [
-                          "Mon",
-                          "Tue",
-                          "Wed",
-                          "Thu",
-                          "Fri",
-                          "Sat",
-                          "Sun",
-                        ];
-                        if (calPeriods.length === 0) return "";
-                        return html`
-                          ${calPeriods.map(({ dayIndex, period }) => {
-                            const cfg =
-                              "calendar_config" in period
-                                ? period.calendar_config
-                                : undefined;
-                            const friendlyName = cfg?.entity_id
-                              ? (this.panel.hass?.states[cfg.entity_id]
-                                  ?.attributes?.friendly_name as
-                                  | string
-                                  | undefined) ?? cfg.entity_id
-                              : "";
-                            return html`
-                              <div class="section-label">
-                                Calendar: ${friendlyName || "—"}
-                                (${DAY_NAMES[dayIndex]} ${period.start})
-                              </div>
-                              ${this._renderCalendarConfigBlock(
-                                cfg,
-                                calendarEntityIds,
-                                (newCfg) =>
-                                  void this._onPeriodCalendarConfigChange(
-                                    dayIndex,
-                                    period.start,
-                                    newCfg,
-                                  ),
-                              )}
-                            `;
-                          })}
-                        `;
-                      })()}
                       <div class="reset-row">
                         ${haButton(
                           resetLabel,
@@ -1046,6 +948,7 @@ export class PersonCard extends LitElement {
                       </div>
                     `
                   : ""}
+                ${this._renderCalendars()}
 
                 <!-- 5. Room associations grouped by floor (D-14: moved last) -->
                 <div
@@ -1088,6 +991,16 @@ export class PersonCard extends LitElement {
             `
           : ""}
       </ha-card>
+      ${this._dialog
+        ? html`<climate-manager-calendar-dialog
+            .hass=${this.panel.hass}
+            .heading=${this._dialog.heading}
+            .calendar=${this._dialog.calendar}
+            @calendar-save=${(e: CustomEvent<{ calendar: Calendar }>) =>
+              this._dialog?.save(e.detail.calendar)}
+            @calendar-closed=${() => (this._dialog = null)}
+          ></climate-manager-calendar-dialog>`
+        : ""}
     `;
   }
 }

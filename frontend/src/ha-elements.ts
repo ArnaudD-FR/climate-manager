@@ -10,7 +10,8 @@
  *   helpers come with the Lovelace panel module, loaded if needed);
  * - each ha-selector type imports its module and the elements it renders
  *   (ha-select, ha-button, ha-input, ha-switch, ha-area-picker, chips…);
- * - ha-tab-group comes with the stack card editor.
+ * - ha-tab-group comes with the stack card editor, and ha-dialog with
+ *   both card editors.
  *
  * The docs harness defines stubs for every tag, so the loader returns at
  * once there.
@@ -46,6 +47,8 @@ export const HA_ELEMENTS = [
   "ha-button",
   "ha-chip-set",
   "ha-date-input",
+  "ha-dialog",
+  "ha-dialog-footer",
   "ha-entity-picker",
   "ha-filter-chip",
   "ha-input",
