@@ -78,7 +78,8 @@ Default temperatures: frost=5°C, reduced=18°C, normal=20°C, comfort=22°C.
   wholesale. Post-merge fills any empty day with default schedule periods. Runs
   field migrations (presence mode renames, `preheat_lead_minutes` →
   `wakeup_advance_minutes`, `calibration_enabled` / `calibration_threshold` →
-  `alignment_enabled` / `alignment_threshold`).
+  `alignment_enabled` / `alignment_threshold`, per-period `calendar_config` →
+  named calendars).
 - **Save**: calls `validate_zone_assignment()` before every write.
 
 Pre-heat inertia persists separately under key `climate_manager_preheat`
@@ -490,6 +491,7 @@ unimplemented overloads raise `assert False`.
 | `eval_context.py` | `EvalContext`                                                            | Per-cycle cache passed through the whole call chain: `now`, `period_temperatures`, lazy `_calendar_cache`, `_presence_cache` (D-02)           |
 | `zone.py`         | `Zone`, `ZoneModeOff`, `ZoneModeTimeProgram`, `ZoneModeProgramPresences` | Resolves the active period; pushes setpoints to its rooms; emits the `zone` OBS-01 log on `(period, mode)` change                             |
 | `person.py`       | `Person`, `PersonModeScheduled/HA/Calendar/ForcePresent/ForceAbsent`     | Evaluates presence (cached in `ctx`); emits the `presence` OBS-01 log on home/away flip and on user mode change                               |
+| `calendars.py`    | —                                                                        | A person's named calendars: settings lookup, validation, pruning, migration                                                                   |
 | `room.py`         | `Room`                                                                   | Owns `_trv_groups`, `assigned_persons`, per-room pre-heat state, `_last_period` (status badge); `apply_setpoint`/`apply_off`                  |
 | `trv.py`          | `TRV`, `TRVGroup`                                                        | `TRVGroup` is assembled once (resolving `matter_mappings` + boiler filter); `TRV` owns `last_pushed`/`last_slot`, the hold and the `push` log |
 
@@ -636,6 +638,12 @@ These are pure helpers; the per-mode dispatch lives in `person.py`'s
 `PersonMode` subclasses (Phase 16), which call into them:
 
 - `PersonModeHA` — reads HA `person.*` entity state directly (`== "home"`)
+- Calendars (`calendars.py`): `persons[id].calendars` maps an id to
+  `{name, entity_id, event_means, gap_handling?, gap_threshold_minutes?}`. A
+  `calendar` period and the Calendar mode name one with `calendar_id`.
+  `set_person_config` upserts them and removes those nothing names (inactive
+  timetables count); loading turns the former per-period `calendar_config`
+  copies into calendars.
 - `PersonModeCalendar` — resolves via `ctx.calendar_events()` +
   `resolve_calendar_presence()`. A failing `get_events` (any exception, not only
   `HomeAssistantError`: a platform bug must not abort the evaluation pass), or
@@ -779,11 +787,13 @@ Lit is bundled into `panel.js` — no dependency on HA's own Lit instance.
 | `types.ts`                                     | TypeScript interfaces for all WS message shapes (`ClimateConfig`, `StatusPayload`, `RoomStatus`, etc.)  |
 | `ha-elements.ts`                               | Loads HA's lazy elements once at startup; reports the missing ones                                      |
 | `ha-controls.ts`                               | HA controls as template helpers: select / entity / number selectors, add pickers, chips, buttons        |
+| `calendars.ts`                                 | Pure helpers for calendar periods (tested)                                                              |
 | `ha-nav.ts`                                    | HA more-info / in-app navigation / History URL / history-graph card helpers                             |
 | `shared-styles.ts`                             | Shared CSS fragments (layout of chips, hints, section labels)                                           |
 | `components/rooms-tab.ts` + `room-card.ts`     | Per-room config and schedule editor                                                                     |
 | `components/zone-tab.ts`                       | Zone management (create/rename/delete/mode/schedule)                                                    |
 | `components/persons-tab.ts` + `person-card.ts` | Person presence config and schedule editor                                                              |
+| `components/calendar-dialog.ts`                | Window creating or editing a calendar                                                                   |
 | `components/global-settings-tab.ts`            | Global mode, period temps, sensor alignment                                                             |
 | `components/presence-periods-card.ts`          | Presence & absence periods card (Global tab); `presence-periods.ts` holds its pure helpers              |
 | `components/presence-mode.ts`                  | Presence mode selector widget                                                                           |
@@ -830,7 +840,8 @@ code path (no native fallback), so the panel follows the user's profile
 | Numbers                    | `ha-selector` `number` box, committed on blur / Enter                |
 | Toggles                    | `ha-switch`                                                          |
 | Dates and times            | `ha-date-input`, `ha-time-input`                                     |
-| Text (zone rename)         | `ha-input`                                                           |
+| Text (names)               | `ha-input`                                                           |
+| Windows (calendar)         | `ha-dialog` + `ha-dialog-footer`                                     |
 | Add a room / a person      | `ha-area-picker`, `ha-entity-picker` (add button)                    |
 | Rooms, persons, TRV chips  | `ha-input-chip`, `ha-filter-chip`, `ha-assist-chip` in `ha-chip-set` |
 | Buttons                    | `ha-button`, `ha-icon-button`                                        |
@@ -843,13 +854,14 @@ with the Lovelace panel module: when the panel is opened directly, before any
 dashboard, the loader loads that module through HA's panel router (the
 `partial-panel-resolver` ancestor's `lovelace` route), which also lets the room
 cards embed history graphs. It then opens the button card editor (`ha-form` /
-`ha-selector`) and the vertical-stack card editor (`ha-tab-group`), and mounts
-hidden `ha-selector`s of each type used, inside the panel (the date and time
-inputs read the locale from a context `<home-assistant>` provides), which import
-the inputs, pickers, chips, switch and buttons. HA fetches each module on
-demand, so the panel waits up to 20 s; tags still missing are logged
-(`console.error`) and listed in an `ha-alert` above the tabs, which drops each
-one as soon as it gets defined (the elements upgrade in place).
+`ha-selector`) and the vertical-stack card editor (`ha-tab-group`; both import
+`ha-dialog`), and mounts hidden `ha-selector`s of each type used, inside the
+panel (the date and time inputs read the locale from a context
+`<home-assistant>` provides), which import the inputs, pickers, chips, switch
+and buttons. HA fetches each module on demand, so the panel waits up to 20 s;
+tags still missing are logged (`console.error`) and listed in an `ha-alert`
+above the tabs, which drops each one as soon as it gets defined (the elements
+upgrade in place).
 
 Kept custom (no HA equivalent): the time-bar grid and its popup container, the
 status badges.

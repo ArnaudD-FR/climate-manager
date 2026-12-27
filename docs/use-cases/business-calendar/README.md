@@ -39,11 +39,12 @@ assigned in a presences zone never leaves Reduced.
 ### Presence configuration
 
 Noah uses **Calendar** presence mode: no schedule time-bar, just the calendar
-selectors.
+choice. The calendar is one of his **Calendars**, listed below and edited in a
+window.
 
 | Setting         | Value                                |
 | --------------- | ------------------------------------ |
-| Calendar source | Work Meetings                        |
+| Calendar        | Work meetings                        |
 | Event means     | Absent during events                 |
 | Gap handling    | Absent all day (first to last event) |
 | Wake-up advance | 30 minutes                           |
@@ -59,10 +60,9 @@ are warm before his first meeting. It is not a return-home mechanism.
        alt="Persons tab, Noah card expanded">
 </picture>
 
-The expanded Noah card shows the calendar configuration: Calendar source (Work
-Meetings), Event means (**Absent during events**), Gap handling (**Absent all
-day (first to last event)**), and **Wake-up advance** (30 min). Room
-associations appear below, grouped by floor.
+The expanded Noah card shows the Calendar choice (**Work meetings**), the
+**Wake-up advance** (30 min) and the **Calendars** list. Room associations
+appear below, grouped by floor.
 
 ### Zone schedules
 

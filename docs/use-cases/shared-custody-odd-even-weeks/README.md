@@ -39,8 +39,8 @@ schedule regardless of who is home, so it needs no person assigned.
 
 Sofia's presence mode is **Scheduled** with an **Even / Odd weeks** schedule,
 and each week's program is itself mixed: weekdays driven by the **School
-calendar** Calendar source, the weekend a hand-set manual schedule. The custody
-hand-over at **Friday noon** splits Friday at 12:00 in both programs.
+calendar**, one of her calendars, the weekend a hand-set manual schedule. The
+custody hand-over at **Friday noon** splits Friday at 12:00 in both programs.
 
 #### Odd week: here for the school week, leaves Friday noon
 
@@ -49,9 +49,9 @@ hand-over at **Friday noon** splits Friday at 12:00 in both programs.
 | School calendar | School calendar to 12:00, then absent | Absent | Absent |
 
 On school days the timetable drives presence: while a class event is active the
-child is at school (absent); after school she is home. The Calendar source is
-**Absent during events**, and only a gap longer than 60 minutes between classes
-counts as a return home.
+child is at school (absent); after school she is home. The calendar is **Absent
+during events**, and only a gap longer than 60 minutes between classes counts as
+a return home.
 
 #### Even week: arrives Friday noon, manual weekend
 
@@ -71,9 +71,8 @@ shown below.
 </picture>
 
 The **Even** week is the off week: Mon–Thu Absent, Friday is Absent until the
-noon hand-over and then a "Calendar: school" bar for the afternoon, and the
-weekend is a hand-set manual schedule (Present with an afternoon out
-14:00–18:00).
+noon hand-over and then a "School" bar for the afternoon, and the weekend is a
+hand-set manual schedule (Present with an afternoon out 14:00–18:00).
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
@@ -82,11 +81,10 @@ weekend is a hand-set manual schedule (Present with an afternoon out
        alt="Persons tab, Sofia card, Odd week">
 </picture>
 
-The **Odd** week is the school week: Mon–Thu are "Calendar: school" bars driven
-by the School calendar timetable, Friday flips to Absent at noon, and the
-weekend is Absent. Below the bars, the Calendar config panel shows the **School
-calendar** source. The room chip lists Child's Bedroom, the only presence-gated
-room Sofia drives.
+The **Odd** week is the school week: Mon–Thu are "School" bars driven by the
+School calendar timetable, Friday flips to Absent at noon, and the weekend is
+Absent. Below the bars, the Calendars list shows **School**. The room chip lists
+Child's Bedroom, the only presence-gated room Sofia drives.
 
 ### Zone schedules
 

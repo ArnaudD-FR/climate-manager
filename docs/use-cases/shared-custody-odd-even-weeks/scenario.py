@@ -55,20 +55,19 @@ def _week(wd, we):
 
 # --- Sofia's presence schedule (even/odd) ----------------------------------
 _SCHOOL_CAL = {
+    "name": "School",
     "entity_id": "calendar.school",
     "event_means": "absent",
     "gap_handling": "threshold",
     "gap_threshold_minutes": 60,
 }
 
-_CAL_DAY = [
-    {"start": "00:00", "state": "calendar", "calendar_config": _SCHOOL_CAL}
-]
+_CAL_DAY = [{"start": "00:00", "state": "calendar", "calendar_id": "school"}]
 _ALL_ABSENT = [{"start": "00:00", "state": "absent"}]
 
 # Odd week — child here for the working week; handover OUT at Friday noon.
 _ODD_FRI = [
-    {"start": "00:00", "state": "calendar", "calendar_config": _SCHOOL_CAL},
+    {"start": "00:00", "state": "calendar", "calendar_id": "school"},
     {"start": "12:00", "state": "absent"},
 ]
 _SCHEDULE_ODD = {
@@ -86,7 +85,7 @@ _SCHEDULE_ODD = {
 # and the weekend is a hand-set manual schedule.
 _EVEN_FRI = [
     {"start": "00:00", "state": "absent"},
-    {"start": "12:00", "state": "calendar", "calendar_config": _SCHOOL_CAL},
+    {"start": "12:00", "state": "calendar", "calendar_id": "school"},
 ]
 _WEEKEND_MANUAL = [
     {"start": "00:00", "state": "present"},
@@ -203,6 +202,7 @@ SCENARIO = {
             "person.sofia": {
                 "mode": "scheduled",
                 "schedule_type": "even_odd",
+                "calendars": {"school": _SCHOOL_CAL},
                 "room_ids": ["child_bedroom"],
                 "schedule_odd": _SCHEDULE_ODD,
                 "schedule_even": _SCHEDULE_EVEN,

@@ -132,7 +132,7 @@ stored values. Do not write `time_program_presences`, `room_ids`, `zone_id`,
 | presence modes  | Scheduled / HA home tracking / Calendar / Force Present / Force Absent                            |
 | schedule kind   | Single week / Even / Odd weeks                                                                    |
 | person→rooms    | Room associations                                                                                 |
-| calendar entity | refer to it by its friendly name (Calendar source)                                                |
+| calendar entity | refer to it by the calendar's name, as listed under Calendars                                     |
 | event meaning   | Absent during events / Present during events                                                      |
 | gap handling    | Return home between events / Absent all day (first to last event) / Return home in long gaps only |
 | wake-up lead    | Wake-up advance                                                                                   |

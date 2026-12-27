@@ -111,10 +111,14 @@ SCENARIO = {
             "person.noah": {
                 "mode": "calendar",
                 "room_ids": ["home_office", "bedroom", "living_room"],
-                "calendar_config": {
-                    "entity_id": "calendar.work_meetings",
-                    "event_means": "absent",
-                    "gap_handling": "day_span",
+                "calendar_id": "work",
+                "calendars": {
+                    "work": {
+                        "name": "Work meetings",
+                        "entity_id": "calendar.work_meetings",
+                        "event_means": "absent",
+                        "gap_handling": "day_span",
+                    },
                 },
                 "wakeup_advance_minutes": 30,
             },
