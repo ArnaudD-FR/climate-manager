@@ -487,6 +487,7 @@ that regenerates its screenshots via `make screenshots`.
 | [Bathroom comfort zone](docs/use-cases/bathroom-comfort-zone/)                   | A custom Bathrooms zone running its own comfort-led program separate from the rest of the home                             |
 | [Family holiday](docs/use-cases/family-holiday/)                                 | A household absence for a week's holiday, holding every room at Frost protection and pre-heating for the return            |
 | [Central boiler](docs/use-cases/central-boiler/)                                 | One boiler driven by the rooms' demand, and a guest room in an Off zone                                                    |
+| [Hybrid worker](docs/use-cases/hybrid-worker/)                                   | Two named calendars on one timetable, and a Presence period for one person                                                 |
 
 ---
 
