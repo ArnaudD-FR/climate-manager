@@ -579,6 +579,21 @@ def _next_occupied_scheduled(
     return None
 
 
+def low_period(
+    daily_program: dict[str, list],
+    now: datetime.datetime,
+    setback: str = PERIOD_REDUCED,
+) -> str:
+    """The setback held at now, never warmer than the program.
+
+    Presence never heats above the program: where it says Frost protection,
+    a Reduced setback gives way to it.
+    """
+    if evaluate_schedule(daily_program, now) == PERIOD_FROST_PROTECTION:
+        return PERIOD_FROST_PROTECTION
+    return setback
+
+
 def compute_occupied_temp(
     daily_program: dict[str, list],
     now: datetime.datetime,
@@ -591,14 +606,17 @@ def compute_occupied_temp(
                to end of last Normal/Comfort period of the day.
     PERSON-08: sandwiched Reduced/Frost period between two N/C periods
                → hold temperature of the preceding Normal/Comfort period (gap-fill).
-    PERSON-09: absent → PERIOD_REDUCED temperature always.
-    D-05: present + today has no Normal/Comfort periods → PERIOD_REDUCED temperature.
+    PERSON-09: absent → low_period: Reduced, or Frost protection where the
+               program says so.
+    D-05: present outside that window, or on a day without Normal/Comfort
+          periods → low_period as well.
 
     Returns a (temperature, period_name) tuple so callers can surface the effective
     period in the status payload without re-deriving it from the temperature value.
     """
+    low = low_period(daily_program, now)
     if not is_present:
-        return period_temperatures[PERIOD_REDUCED], PERIOD_REDUCED
+        return period_temperatures[low], low
 
     day_name = WEEKDAY_TO_DAY[now.weekday()]
     current_time = now.time()
@@ -614,13 +632,13 @@ def compute_occupied_temp(
     nc_periods = [p for p in today_periods if p["mode"] in nc_modes]
 
     if not nc_periods:
-        # D-05: no Normal/Comfort periods at all → apply Reduced
+        # D-05: no Normal/Comfort periods at all
         _LOGGER.debug(
             "compute_occupied_temp: no N/C periods for today (%s)"
-            " — returning Reduced for present person",
+            " — no heating for present person",
             day_name,
         )
-        return period_temperatures[PERIOD_REDUCED], PERIOD_REDUCED
+        return period_temperatures[low], low
 
     # Occupied window: [start of first N/C, start of period after last N/C]
     first_nc_start = _parse_time(nc_periods[0]["start"])
@@ -641,13 +659,13 @@ def compute_occupied_temp(
             None  # last N/C is last period — window extends to midnight
         )
 
-    # Before the occupied window → Reduced
+    # Before the occupied window → low_period
     if current_time < first_nc_start:
-        return period_temperatures[PERIOD_REDUCED], PERIOD_REDUCED
+        return period_temperatures[low], low
 
-    # After the occupied window → Reduced
+    # After the occupied window → low_period
     if occupied_end is not None and current_time >= occupied_end:
-        return period_temperatures[PERIOD_REDUCED], PERIOD_REDUCED
+        return period_temperatures[low], low
 
     # Within the occupied window: walk periods forward tracking last N/C mode seen
     active_mode = None
@@ -963,11 +981,18 @@ def next_increase_with_absences(
     During a household absence the zone holds the absence's setback
     (Reduced or Frost protection): its return is an increase when the
     program is warmer than that then, and an increase falling inside an
-    absence does not happen.
+    absence is ignored: a program in Frost protection stepping up to Reduced
+    warms the empty house without pre-heat.
     """
 
     def warmer_on_return(absence: dict, ret: datetime.datetime) -> bool:
-        held = period_temperatures.get(absence_setback(absence))
+        held = period_temperatures.get(
+            low_period(
+                time_program,
+                ret - datetime.timedelta(minutes=1),
+                absence_setback(absence),
+            )
+        )
         temp = period_temperatures.get(evaluate_schedule(time_program, ret))
         return temp is not None and (held is None or temp > held)
 

@@ -232,21 +232,23 @@ When a zone is in _Time program & presences_ mode, presence is judged room by
 room, from the persons associated with each room: two rooms of one zone can be
 at different periods.
 
-- **None of the room's persons home** → the room holds Reduced, whatever the
-  schedule says
+- **None of the room's persons home** → the room holds Reduced
 - **One of them home** → the room is heated from the first Normal/Comfort period
-  of the day to the end of the last one, and holds Reduced outside that window,
-  even where the program says Frost protection
+  of the day to the end of the last one, and holds Reduced outside that window
 - **Gap-fill**: a Reduced or Frost protection period between two Normal/Comfort
   periods is held at the preceding Normal/Comfort temperature
+- **Never warmer than the program**: where it says Frost protection, a room that
+  would hold Reduced holds Frost protection, whoever is home
 
-A room with no associated person therefore stays at Reduced. Pre-heat can start
-a room ahead of the window.
+A room with no associated person therefore stays at Reduced, or at Frost
+protection where the program says so. Pre-heat can start a room ahead of the
+window.
 
 **Example:** schedule Normal 06:00 → Reduced 09:00 → Normal 17:00 → Frost 22:00.
 With one of its persons home all day, a room heats 06:00–22:00, holding Normal
-during the 09:00–17:00 gap, and holds Reduced the rest of the time. With none of
-them home, it stays at Reduced all day.
+during the 09:00–17:00 gap. It is at Frost protection the rest of the time, as
+the program says. With none of them home, it holds Reduced from 06:00 to 22:00
+and Frost protection at night.
 
 The **Active period** of a zone, on the Overview, is the one of its weekly
 program; what each room applies is on the **Rooms** tab.
@@ -264,7 +266,7 @@ cannot know about. Add a period with its **Type** (Absence or Presence), its
 - The **Setback** of a household absence is **Reduced** or **Frost protection**.
   The editor proposes Frost protection when the absence lasts more than 2 days,
   and Reduced otherwise; either can be chosen. A person's own absence always
-  gives Reduced.
+  gives Reduced. Neither is ever warmer than a program in Frost protection.
 - Pre-heat aims at an absence's return: rooms with a max lead time are warm when
   the household walks in. Coming back from a household absence is a bigger rise,
   so a room may start up to 12 hours ahead, beyond its **Max lead time**, and 12

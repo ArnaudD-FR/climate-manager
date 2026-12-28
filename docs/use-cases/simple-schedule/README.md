@@ -32,7 +32,7 @@ she is at work. The two states below show exactly that contrast.
 
 Emma's **Room associations** cover all four rooms. Because the zone is **Time
 program & presences**, every room needs at least one assigned person to receive
-scheduled heat. A room with nobody assigned would never leave Reduced.
+scheduled heat. A room with nobody assigned would never get it.
 
 ### Presence configuration
 
@@ -74,7 +74,7 @@ followed.
 Weekdays heat Normal 06:30–09:00, drop to Reduced through the day, and return to
 Normal 17:30–22:00; weekends ramp Normal 08:00, Comfort 10:00–14:00, then Normal
 to 23:00. Outside 06:30–22:00 (08:00–23:00 at weekends) the program says Frost
-protection, but in this mode the rooms hold Reduced.
+protection, and so do the rooms: presence never heats above the program.
 
 ## What happens
 

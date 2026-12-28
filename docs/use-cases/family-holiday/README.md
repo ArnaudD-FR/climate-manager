@@ -99,7 +99,7 @@ not, except through pre-heat.
 
 The **Home** zone is Normal 06:30–08:30 and 17:30–22:30 on weekdays, with
 Reduced in between, and Normal 08:00–22:30 at weekends; the program says Frost
-protection at night, where the rooms hold Reduced.
+protection at night, for the rooms too.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"

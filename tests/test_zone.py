@@ -192,11 +192,13 @@ _PROGRAM = {
 }
 
 
-async def _evaluate_with(periods, now, mode=MODE_TIME_PROGRAM):
+async def _evaluate_with(
+    periods, now, mode=MODE_TIME_PROGRAM, program=_PROGRAM
+):
     zone = Zone(
         zone_id="zone_main",
         initial_mode=mode,
-        time_program=_PROGRAM,
+        time_program=program,
     )
     room = MagicMock()
     room.apply_setpoint = AsyncMock()
@@ -364,3 +366,15 @@ def test_change_mode_before_any_evaluation_logs_nothing(caplog):
 
     assert zone._mode.mode_name == MODE_TIME_PROGRAM_PRESENCES
     assert not caplog.records
+
+
+async def test_reduced_absence_does_not_warm_a_frost_program():
+    night = {
+        day: [{"start": "00:00", "mode": "frost_protection"}] for day in _DAYS
+    }
+    trip = {k: v for k, v in _FROST_TRIP.items() if k != "setback"}
+    _, (period, temp, _) = await _evaluate_with(
+        [trip], datetime.datetime(2026, 11, 8, 3, 0), program=night
+    )
+    assert period == "frost_protection"
+    assert temp == DEFAULT_PERIOD_TEMPERATURES["frost_protection"]

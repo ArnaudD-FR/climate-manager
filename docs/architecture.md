@@ -182,8 +182,9 @@ not overlap (`validate_presence_periods`).
   holiday. In Frost protection, `ZoneModeProgramPresences` holds every room
   there too; in Reduced its absent persons give Reduced anyway. A person's own
   absence has no setback (`validate_presence_periods`): their rooms get Reduced.
-  Off zones stay off; the boiler demand rule holds Frost protection as any
-  setpoint.
+  In all cases `low_period` keeps a Reduced setback from warming a program in
+  Frost protection. Off zones stay off; the boiler demand rule holds Frost
+  protection as any setpoint.
 - **Pre-heat for the return**: `schedule.next_arrival` gives each away person's
   next arrival — the return of an absence (or, for a Scheduled person away at
   that time, the next scheduled arrival after it; never for Force Absent; HA,
@@ -498,14 +499,15 @@ unimplemented overloads raise `assert False`.
 | `trv.py`          | `TRV`, `TRVGroup`                                                        | `TRVGroup` is assembled once (resolving `matter_mappings` + boiler filter); `TRV` owns `last_pushed`/`last_slot`, the hold and the `push` log |
 
 `ZoneModeProgramPresences` resolves an effective period **per room** (empty room
-→ reduced; occupied → schedule via `compute_occupied_temp`), so each `Room`
-tracks its own `_last_period` (`Room.current_period`) for the status badge
-rather than a single zone-level value. The zone period (`Zone.current_period`)
-is always the zone time program's period (frost protection when Off).
-`TRVGroup.from_room_config` applies `is_trv_entity` so boiler/HVAC entities
-(`max_temp > 45 °C`) are never push targets. A paired entity (`matter_mappings`
-key) is replaced by its Matter entities, and a Matter entity paired with another
-one is not pushed on its own (no brand check).
+→ `low_period`, Reduced or the program's Frost protection; occupied → schedule
+via `compute_occupied_temp`), so each `Room` tracks its own `_last_period`
+(`Room.current_period`) for the status badge rather than a single zone-level
+value. The zone period (`Zone.current_period`) is always the zone time program's
+period (frost protection when Off). `TRVGroup.from_room_config` applies
+`is_trv_entity` so boiler/HVAC entities (`max_temp > 45 °C`) are never push
+targets. A paired entity (`matter_mappings` key) is replaced by its Matter
+entities, and a Matter entity paired with another one is not pushed on its own
+(no brand check).
 
 #### OBS-01 structured log traces
 

@@ -11,6 +11,8 @@ Tests:
 
 import datetime
 
+import pytest
+
 
 from custom_components.climate_manager.schedule import (
     ALL_DAYS,
@@ -445,7 +447,7 @@ def test_compute_occupied_temp_present_no_nc_periods_returns_reduced():
 
 
 def test_compute_occupied_temp_present_before_first_nc_period():
-    """Present but before the first Normal/Comfort period of the day → Reduced temp."""
+    """Present but before the first Normal/Comfort period of the day → the program's Frost."""
     # FULL_WEEK_PROGRAM: first N/C period starts at 07:00 (normal)
     now = datetime.datetime(
         2026, 1, 5, 6, 30, tzinfo=datetime.timezone.utc
@@ -453,8 +455,8 @@ def test_compute_occupied_temp_present_before_first_nc_period():
     temp, period = compute_occupied_temp(
         FULL_WEEK_PROGRAM, now, is_present=True, period_temperatures=TEMPS
     )
-    assert temp == TEMPS[PERIOD_REDUCED]
-    assert period == PERIOD_REDUCED
+    assert temp == TEMPS[PERIOD_FROST_PROTECTION]
+    assert period == PERIOD_FROST_PROTECTION
 
 
 def test_compute_occupied_temp_present_after_last_nc_period_end():
@@ -535,8 +537,8 @@ def test_compute_occupied_temp_person08_after_last_nc_returns_reduced():
     assert period == PERIOD_REDUCED
 
 
-def test_compute_occupied_temp_present_empty_program_returns_reduced():
-    """Present but empty per-day program (all days []) → Reduced (no N/C periods)."""
+def test_compute_occupied_temp_present_empty_program_is_frost():
+    """An empty program is Frost protection, whoever is home."""
     empty_program = {
         d: [] for d in ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
     }
@@ -544,8 +546,41 @@ def test_compute_occupied_temp_present_empty_program_returns_reduced():
     temp, period = compute_occupied_temp(
         empty_program, now, is_present=True, period_temperatures=TEMPS
     )
-    assert temp == TEMPS[PERIOD_REDUCED]
-    assert period == PERIOD_REDUCED
+    assert temp == TEMPS[PERIOD_FROST_PROTECTION]
+    assert period == PERIOD_FROST_PROTECTION
+
+
+# Night in Frost protection, a Reduced hour, then Normal from 07:00 to 09:00.
+_FROST_NIGHT_PROGRAM = {
+    day: [
+        {"start": "00:00", "mode": "frost_protection"},
+        {"start": "06:00", "mode": "reduced"},
+        {"start": "07:00", "mode": "normal"},
+        {"start": "09:00", "mode": "frost_protection"},
+    ]
+    for day in ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+}
+
+
+@pytest.mark.parametrize(
+    "hour, present, expected",
+    [
+        (3, True, PERIOD_FROST_PROTECTION),  # before the window
+        (3, False, PERIOD_FROST_PROTECTION),
+        (10, True, PERIOD_FROST_PROTECTION),  # after it
+        (10, False, PERIOD_FROST_PROTECTION),
+        (6, True, PERIOD_REDUCED),  # a Reduced program stays Reduced
+        (6, False, PERIOD_REDUCED),
+        (8, False, PERIOD_REDUCED),  # away during Normal
+        (8, True, "normal"),
+    ],
+)
+def test_presence_never_heats_above_a_frost_program(hour, present, expected):
+    now = datetime.datetime(2026, 1, 5, hour, 30, tzinfo=datetime.timezone.utc)
+    temp, period = compute_occupied_temp(
+        _FROST_NIGHT_PROGRAM, now, present, TEMPS
+    )
+    assert (period, temp) == (expected, TEMPS[expected])
 
 
 # ---------------------------------------------------------------------------
@@ -778,6 +813,21 @@ def test_increase_after_a_return_in_reduced():
     assert next_increase_with_absences(
         NORMAL_CEILING_PROGRAM, DEFAULT_PERIOD_TEMPERATURES, [trip], now
     ) == datetime.datetime(2026, 11, 12, 17, 0)
+
+
+def test_reduced_absence_ending_as_frost_becomes_reduced():
+    program = {
+        day: [
+            {"start": "00:00", "mode": "frost_protection"},
+            {"start": "07:00", "mode": "reduced"},
+        ]
+        for day in ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    }
+    trip = _period("absent", "2026-11-05T08:00", "2026-11-12T07:00")
+    now = datetime.datetime(2026, 11, 8, 12, 0)
+    assert next_increase_with_absences(
+        program, DEFAULT_PERIOD_TEMPERATURES, [trip], now
+    ) == (datetime.datetime(2026, 11, 12, 7, 0))
 
 
 def test_increase_on_return_from_frost_protection_into_reduced():

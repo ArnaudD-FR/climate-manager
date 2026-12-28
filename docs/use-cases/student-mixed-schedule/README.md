@@ -80,7 +80,7 @@ schedule bounds heating, and Lena's per-day presence only gates it.
 Weekdays heat Normal 07:00–09:00, Reduced through the school day, then Normal
 17:00–22:00; weekends are Normal 08:30 then Comfort 10:00–23:00. Before 07:00
 and after 22:00 (08:30 and 23:00 at weekends) the program says Frost protection,
-but in this mode the rooms hold Reduced.
+and so do the rooms: presence never heats above the program.
 
 ## What happens
 

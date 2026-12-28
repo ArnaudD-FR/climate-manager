@@ -34,7 +34,7 @@ sync" meeting (14:00–15:00).
 
 Both zones are presence-driven. Noah has all three rooms in his **Room
 associations**; each needs an assigned person because a room with nobody
-assigned in a presences zone never leaves Reduced.
+assigned in a presences zone never heats to Normal or Comfort.
 
 ### Presence configuration
 
@@ -88,8 +88,8 @@ weekends; the program says Frost protection the rest of the time.
 </picture>
 
 The **Office** zone is Comfort only 08:00–18:00 on weekdays and Frost protection
-all weekend. In this mode the rooms hold Reduced, not Frost protection, outside
-the Normal/Comfort periods.
+all weekend. Presence never heats above the program: during those hours the
+rooms are at Frost protection too.
 
 ## What happens
 

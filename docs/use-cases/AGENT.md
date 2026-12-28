@@ -97,9 +97,10 @@ in UTC and reason about the schedules in UTC.
   assigned — no person needed.
 - **Time program & presences**: a room follows the schedule **only when at least
   one assigned person is present**; otherwise it is set back to **Reduced**, as
-  it is outside the day's Normal/Comfort window. A room in a presences zone with
-  **no assigned person never heats** — so every heating room in a presences zone
-  needs ≥1 person in its room associations.
+  it is outside the day's Normal/Comfort window, but never warmer than the
+  program: where that says Frost protection, so does the room. A room in a
+  presences zone with **no assigned person never heats** — so every heating room
+  in a presences zone needs ≥1 person in its room associations.
 - Presence **does not boost** temperature — it only gates whether the zone's
   schedule applies (with gap-fill between Normal/Comfort periods). When a person
   is present, **all** rooms they are associated with follow the schedule.

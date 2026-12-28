@@ -34,6 +34,7 @@ from .schedule import (
     compute_occupied_temp,
     evaluate_schedule,
     household_setback,
+    low_period,
     presence_override,
 )
 from .trv import _short_name
@@ -133,7 +134,12 @@ class ZoneModeTimeProgram(ZoneMode):
         # room's lives on room._last_period.
         periods = _presence_periods(ctx)
         household = presence_override(periods, ctx.now)
-        room_period = household_setback(periods, ctx.now) or period
+        setback = household_setback(periods, ctx.now)
+        room_period = (
+            low_period(zone.time_program, ctx.now, setback)
+            if setback
+            else period
+        )
         temp: float | None = ctx.period_temperatures.get(room_period)
         if household is True:
             temp, room_period = compute_occupied_temp(

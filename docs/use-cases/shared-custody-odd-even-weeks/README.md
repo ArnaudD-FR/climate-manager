@@ -107,7 +107,8 @@ on weekdays, Comfort/Normal 08:00–23:00 at weekends, the same whoever is home.
 
 **Child's Room** (Time program & presences) heats Normal 07:00–09:00 and
 16:00–21:00 on weekdays, Comfort 08:00–20:30 at weekends. It follows this only
-when Sofia is present; otherwise it holds Reduced.
+when Sofia is present; otherwise it holds Reduced, or Frost protection where the
+program says so.
 
 ## What happens
 

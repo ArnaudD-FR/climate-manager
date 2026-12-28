@@ -515,14 +515,14 @@ export class ZoneTab extends LitElement {
           present. While present, the room stays heated from the first
           Normal/Comfort period to the last — Reduced or Frost gaps in between
           are held at the preceding Normal/Comfort temperature. When everyone is
-          absent, the room stays at Reduced temperature regardless of the
-          schedule.
+          absent, or outside those periods, the room stays at Reduced, or at
+          Frost where the schedule says so.
         </p>
         <p class="schedule-hint">
           <em>Example:</em> schedule Normal 06:00, Reduced 09:00, Normal 17:00,
           Frost 22:00 — if present, the room heats 06:00–22:00 and holds Normal
-          temperature during the 09:00–17:00 gap. If absent, the room stays at
-          Reduced all day.
+          temperature during the 09:00–17:00 gap. If absent, it holds Reduced
+          from 06:00 to 22:00. Either way it is at Frost at night.
         </p>
       `;
     }
