@@ -37,10 +37,10 @@ a room to appear in the panel, two conditions must be met:
 1. **At least one `climate` entity** (TRV / thermostat) must be assigned to the
    area, either directly on the entity, or via the device it belongs to.
 2. **A temperature sensor** in the same area is strongly recommended. Without
-   one, sensor alignment is disabled and the Overview tab cannot show live room
-   temperatures. Climate Manager auto-discovers the first `sensor` entity with
-   `device_class: temperature` in the area; you can also override this manually
-   in each room's settings.
+   one, a room is measured by its valves only and its sensors are never aligned.
+   Climate Manager uses the temperature sensor chosen in the area's settings in
+   Home Assistant, else the first `sensor` entity with
+   `device_class: temperature` it finds in the area.
 
 **How to set up an area in Home Assistant:**
 
@@ -51,8 +51,9 @@ a room to appear in the panel, two conditions must be met:
 3. Open each temperature sensor device and assign it to the same area. If the
    sensor is a standalone entity without a device, set its area directly via
    **Settings → Devices & Services → Entities**.
-4. After assigning all devices, restart Home Assistant (or reload the
-   integration), Climate Manager picks up area assignments automatically.
+4. Climate Manager picks up new thermostats and devices moved to another area as
+   they happen. Reload the integration after changing only a temperature
+   sensor's area.
 
 > **Tip:** Room names shown in the panel are the HA area names. Rename areas in
 > **Settings → Areas & Zones** to control what appears in the panel.
@@ -77,8 +78,12 @@ a room to appear in the panel, two conditions must be met:
   protection
 - **Person presence**: Associate persons with rooms; in _Time program &
   presences_ mode the room only heats when someone is home
-- **Presence tracking modes**: Scheduled (weekly timetable), HA home tracking,
-  Force Present, Force Absent
+- **Presence modes**: Scheduled (a weekly timetable, or one for even and one for
+  odd weeks), HA home tracking, Calendar, Force Present, Force Absent
+- **Calendars**: Named calendars per person (work, school, shifts…), usable in
+  any period of the timetable or as the whole presence source
+- **Predictive pre-heat**: Rooms start early enough to be warm when needed, at a
+  lead learned from how fast each one heats
 - **Presence & absence periods**: Dated absences (holidays, a business trip) or
   presences (a day off, a guest) override the presence modes; a household
   absence holds Reduced or Frost protection, and pre-heat has the house warm on
@@ -93,6 +98,8 @@ a room to appear in the panel, two conditions must be met:
   entry always opens the Overview
 - **Sensor alignment**: Optionally sets each TRV's temperature offset so that it
   follows the room temperature sensor (Tado X supported)
+- **Local control of cloud valves**: Pair Matter valves with a cloud room
+  thermostat (Tado X) so that setpoints reach them locally
 - **TRV control**: Works with any HA `climate` entity; no brand-specific APIs
 - **Boiler control**: Optionally switch a boiler (`climate`, `switch` or
   `input_boolean`) on while at least one room needs heat (a Normal, Comfort or
@@ -130,9 +137,11 @@ host.
 
 #### Method 1: File copy (no SSH required)
 
-1. Download or clone this repository
-2. Copy `custom_components/climate_manager/` into your HA
-   `config/custom_components/` directory
+1. Download `climate_manager.zip` from the
+   [latest release](https://github.com/ArnaudD-FR/climate-manager/releases/latest)
+   (a clone of the repository does not contain the built panel)
+2. Extract it into `config/custom_components/climate_manager/` in your HA
+   configuration
 3. Restart Home Assistant
 4. Go to Settings → Integrations → Add Integration → **Climate Manager**
 
@@ -161,7 +170,7 @@ Builds the frontend and deploys everything over SSH in one command.
    ```
 
    This builds the frontend bundle, copies all integration files to your HA
-   instance via SCP, and restarts HA core automatically.
+   instance over SSH, and restarts HA core automatically.
 
 ---
 
@@ -249,12 +258,94 @@ cannot know about. Add a period with its **Type** (Absence or Presence), its
 
 See the [Family holiday](docs/use-cases/family-holiday/) use case.
 
+### Presence modes
+
+Each person follows one mode, chosen on their card in the **Persons** tab:
+
+| Mode                 | The person is present…                                    |
+| -------------------- | --------------------------------------------------------- |
+| **Scheduled**        | According to their weekly timetable                       |
+| **HA home tracking** | While their Home Assistant person is _home_               |
+| **Calendar**         | According to today's events in one of their **Calendars** |
+| **Force Present**    | Always                                                    |
+| **Force Absent**     | Never                                                     |
+
+A Scheduled timetable is made of **Present**, **Absent** and calendar periods.
+**Even / Odd weeks** gives one timetable to even ISO weeks and another to odd
+ones (shared custody, alternating shifts); both start as copies of the single
+week.
+
+HA home tracking needs a device tracker linked to the Home Assistant person; a
+notification says so while there is none.
+
 <picture>
   <source media="(prefers-color-scheme: dark)"
           srcset="docs/screenshots/dark/persons.png">
   <img src="docs/screenshots/light/persons.png"
        alt="Persons tab">
 </picture>
+
+### Calendars
+
+A calendar is a named way of reading one Home Assistant `calendar` entity for a
+person: _School_, _Office days_, _Night shifts_…
+
+To create one, click a period of a Scheduled timetable and pick **New
+calendar…**, or use the **New calendar…** button of the Calendar mode. The
+calendars the person already has are offered in the same menu.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)"
+          srcset="docs/screenshots/dark/person-calendars.png">
+  <img src="docs/screenshots/light/person-calendars.png"
+       alt="Period menu listing a person's calendars">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)"
+          srcset="docs/screenshots/dark/calendar-dialog.png">
+  <img src="docs/screenshots/light/calendar-dialog.png"
+       alt="New calendar window">
+</picture>
+
+| Setting             | Choices                                                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Calendar entity** | Any `calendar` entity of Home Assistant                                                                                                         |
+| **Name**            | Proposed from the entity                                                                                                                        |
+| **Event means**     | _Absent during events_ (default) or _Present during events_                                                                                     |
+| **Gap handling**    | _Return home between events_, _Absent all day (first to last event)_, or _Return home in long gaps only_ (gaps over a chosen number of minutes) |
+
+The **Calendars** list of the card shows each one with its **Edit** button. A
+change applies to every period using that calendar. There is nothing to delete:
+a calendar disappears once no timetable nor the Calendar mode uses it.
+
+In Calendar mode, **Wake-up advance** (60 minutes by default) counts the person
+as present that long before an away window ends, so their rooms are warm on
+return.
+
+If a calendar cannot be read, the events already read that day are kept.
+
+### Pre-heat
+
+Pre-heat starts a room before it is needed, so that it is warm on time rather
+than starting to heat then. Turn on **Enable pre-heat for all rooms in this
+zone** in a zone tab; each room has its own **Max lead time** (240 minutes by
+default).
+
+- **What it aims at**: the next warmer period of the zone program, or, when
+  nobody of the room is home in a _Time program & presences_ zone, the next
+  arrival of its persons (timetable, calendar or presence & absence period).
+- **Learned lead**: each room learns its heating rate from its past runs, so a
+  slow room starts earlier. Until then it starts 2 hours ahead.
+- **Valve boost**: the valves get 3 °C above the target to open fully, then the
+  plain target early enough not to overshoot; that anticipation is learned too.
+- **Not predictable**: a room whose persons all use HA home tracking, Force
+  Present or Force Absent, with no dated period, cannot be pre-heated in a _Time
+  program & presences_ zone, and its card says so.
+
+A room card shows **Pre-heating to XX.X °C** while a run is on, and what the
+room has learned. See the
+[Predictive pre-heat](docs/use-cases/predictive-preheat/) use case.
 
 ### Rooms and zones
 
@@ -266,7 +357,7 @@ you assign it to a custom zone.
 | ---------------------- | ------------------------------------------------------------------------------------------------ |
 | **Zone**               | Which zone the room belongs to (Default Zone or a custom zone)                                   |
 | **Associated persons** | Whose presence heats the room in _Time program & presences_                                      |
-| **Pre-heat lead**      | Max minutes the room may start heating early before an arrival                                   |
+| **Max lead time**      | Max minutes the room may start heating early (see [Pre-heat](#pre-heat))                         |
 | **Anticipation**       | Learned: valve wide open (+3 °C) until the target is this many minutes away at the current speed |
 
 To turn a room off, assign it to a zone whose mode is **Off** (or create a
@@ -279,6 +370,19 @@ dedicated Off zone for it).
        alt="Rooms tab">
 </picture>
 
+### Sensor alignment and Matter valves
+
+A radiator valve reads its own temperature next to the radiator, not the room's.
+With **Enable sensor alignment** (Overview tab), Climate Manager compares both
+over two hours and corrects the valve's temperature offset, half of the gap at a
+time, within ±5 °C. It needs a room temperature sensor and a supported brand
+(Tado X); the card lists every valve with its offset and last change.
+
+A cloud thermostat such as Tado X can be paired with the Matter entities of its
+valves: drag a Matter entity onto the cloud one on the room card. The paired
+valves then receive the setpoints locally. Pairings that can be recognised are
+made automatically.
+
 ### Entities and history
 
 Climate Manager creates one device per zone and one per room (placed in the
@@ -288,7 +392,9 @@ room's area) so that mode and period changes are recorded in the HA history:
 | ------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Zone mode (`select`)            | `select.home_mode`                            | `off` / `time_program` / `time_program_presences` — can be changed here                     |
 | Zone period (`sensor`)          | `sensor.home_period`                          | Period of the zone time program (frost protection when Off)                                 |
-| Room period (`sensor`)          | `sensor.lounge_period`                        | Effective period of the room, after presence rules                                          |
+| Room period (`sensor`)          | `sensor.lounge_period`                        | Effective period of the room, after presence rules, or `preheat`                            |
+| Heating rate (`sensor`)         | `sensor.lounge_preheat_rate`                  | Learned minutes per °C (diagnostic, unknown while learning)                                 |
+| Anticipation (`sensor`)         | `sensor.lounge_preheat_anticipation`          | Learned minutes of pre-heat anticipation (diagnostic)                                       |
 | Boiler demand (`binary_sensor`) | `binary_sensor.climate_manager_boiler_demand` | On while a room needs heat; `rooms` lists them, `reasons` says why (boiler configured only) |
 
 Changing the zone mode from the select (dashboard, automation, voice assistant)
@@ -324,7 +430,6 @@ No YAML editing required.
 - Presence & absence periods: dated absences or presences, for everyone or some
   persons (see [Presence & scheduling](#presence--scheduling))
 - Period temperatures (Normal, Comfort, Reduced, Frost Protection)
-- Default zone name
 - Boiler: entity to control, its heating / stopped modes (climate entity) and
   minimum on / off times. The boiler heats while at least one room needs heat,
   and the status line says why for each room:
@@ -337,26 +442,29 @@ No YAML editing required.
   - **below setpoint**: without a recent valve report, the room is 0.5 °C below
     its setpoint, whatever its period (Reduced, Frost protection, an Off zone),
     and asks until it is back at it
-- Sensor alignment (enable/disable; Tado X offsets follow the room sensor)
+- Sensor alignment (see [Sensor alignment](#sensor-alignment-and-matter-valves))
 
 ### Zones
 
 - Create and name zones
 - Set zone mode (Off / Time program / Time program & presences)
 - Edit the weekly time program
+- Enable pre-heat
 - Assign rooms to zones
 
 ### Rooms
 
 - Assign the room to a zone (Default Zone or a custom zone)
 - Assign persons to a room
-- Set the pre-heat lead time
+- Set the pre-heat **Max lead time**
+- Pair Matter valves with a cloud thermostat
 
 ### Persons
 
-- Set presence mode (Scheduled / HA home tracking / Force Present / Force
-  Absent)
-- Edit presence schedule
+- Set presence mode (Scheduled / HA home tracking / Calendar / Force Present /
+  Force Absent)
+- Edit the presence schedule, single week or even / odd weeks
+- Add and edit calendars, set the wake-up advance
 - Assign rooms
 
 ---
@@ -428,9 +536,8 @@ every room and condition.
 
 ## Requirements
 
-- Home Assistant 2025.x or later
+- Home Assistant 2026.12 or later
 - Smart thermostat(s) exposed as HA `climate` entities
-- Python 3.12+
 
 ---
 
