@@ -59,7 +59,15 @@ The cloud entity reports `hvac_action: heating` while its heating power is above
 
 Tado limits the number of cloud calls per day. Each poll costs 3 calls: at a
 10-minute interval that is 432 calls a day, which leaves room for offset writes
-on a 1000-call quota. One offset write costs up to 4 calls.
+on a 1000-call quota. One offset write costs up to 4 calls: the write itself,
+then 3 reads to refresh the data.
+
+Those reads can be avoided with
+[pull request #52](https://github.com/exabird/ha-tado-x/pull/52) of `ha-tado-x`:
+it updates the offset in place after a write, which then costs 1 call, and
+reports a failed write as an error. As of 28 December 2026 it is **still open**:
+not merged, and in no release (the latest is 1.8.11). It also carries other
+changes.
 
 This is why setpoints are not sent through the cloud, and why an offset is
 written at most once every 30 minutes per valve, failed attempts included.
