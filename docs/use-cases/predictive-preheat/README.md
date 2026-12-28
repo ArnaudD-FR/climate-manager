@@ -60,11 +60,11 @@ Floor) and Living Room (Ground Floor).
 
 Pre-heat tuning lives on the room cards, not the person:
 
-- **Max lead time (min)** per room (Bedroom 60, Bathroom 90): the maximum
-  head-start the coordinator may take. Living Room has no value of its own, so
-  the default of 240 minutes applies.
+- **Max lead time** per room (Bedroom 60 min, Bathroom 90 min): how early the
+  room may start at most. Living Room has no value of its own, so the default of
+  240 minutes applies.
 - Pre-heat is driven by the zone **Pre-heat** toggle and each room's **Max lead
-  time (min)**. The **Wake-up advance** field is Calendar-only and unused here.
+  time**. The **Wake-up advance** field is Calendar-only and unused here.
 
 ### Home zone schedule
 
@@ -94,11 +94,12 @@ already warming every room toward its morning target.
   <source media="(prefers-color-scheme: dark)"
           srcset="screenshots/dark/overview-present.png">
   <img src="screenshots/light/overview-present.png"
-       alt="Overview, Maya present, pre-heat running">
+       alt="Overview, Maya present, Home zone in Frost protection">
 </picture>
 
 The Overview shows Maya present (green dot); the Home zone is still in its
-overnight period while pre-heat works ahead of it.
+overnight **Frost protection** period. The pre-heat running ahead of the 06:30
+step shows on the **Rooms** tab.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
@@ -108,8 +109,8 @@ overnight period while pre-heat works ahead of it.
 </picture>
 
 All three rooms carry a **Pre-heating → 20.0°C** badge at **1/1** present. The
-expanded Bathroom card shows **Max lead time (min)** 90 and the TRV at 16.5°C,
-climbing toward 20.0°C.
+expanded Bathroom card shows a **Max lead time** of 90 min and the TRV at
+16.5°C, climbing toward 20.0°C.
 
 ### When Maya is out (Wednesday 12:00)
 

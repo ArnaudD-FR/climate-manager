@@ -88,7 +88,7 @@ weekends; the program says Frost protection the rest of the time.
 </picture>
 
 The **Office** zone is Comfort only 08:00–18:00 on weekdays and Frost protection
-all weekend. Presence never heats above the program: during those hours the
+all weekend. Presence never heats above the program: outside those hours the
 rooms are at Frost protection too.
 
 ## What happens

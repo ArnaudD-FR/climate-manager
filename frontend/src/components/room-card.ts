@@ -572,7 +572,7 @@ export class RoomCard extends LitElement {
 
   /**
    * Room period, temperature and humidity sensors, the learned pre-heat
-   * parameters (heating rate, boost factor), then the TRVs that
+   * parameters (heating rate, anticipation), then the TRVs that
    * actually receive setpoints (same rules as backend TRVGroup):
    * an entity with paired Matter valves is replaced by those valves
    * (pushed locally); a Matter valve paired to another entity is otherwise

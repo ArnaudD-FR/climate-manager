@@ -1,6 +1,6 @@
 # Tado X: technical choices
 
-Climate Manager drives any `climate` entity. Tado X is the one brand with
+Climate Manager drives any `climate` entity. Tado X is the one model with
 dedicated support, because its valves can be reached two ways that do not offer
 the same things. This page says which path is used for what, and why.
 

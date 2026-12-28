@@ -26,13 +26,31 @@ should feel; Climate Manager takes care of the rest.
 ## Table of Contents
 
 - [Prerequisites](#prerequisites)
+  - [Home Assistant Areas with Climate Entities and Temperature Sensors](#home-assistant-areas-with-climate-entities-and-temperature-sensors)
 - [Features](#features)
 - [Installation](#installation)
+  - [HACS (recommended)](#hacs-recommended)
+  - [Manual](#manual)
 - [How it works](#how-it-works)
+  - [Zones and modes](#zones-and-modes)
+  - [Time program](#time-program)
+  - [Presence & scheduling](#presence--scheduling)
+  - [Presence & absence periods](#presence--absence-periods)
+  - [Presence modes](#presence-modes)
+  - [Calendars](#calendars)
+  - [Pre-heat](#pre-heat)
+  - [Rooms and zones](#rooms-and-zones)
+  - [Sensor alignment and Matter valves](#sensor-alignment-and-matter-valves)
+  - [Entities and history](#entities-and-history)
 - [Configuration](#configuration)
+  - [Global settings](#global-settings)
+  - [Zones](#zones)
+  - [Rooms](#rooms)
+  - [Persons](#persons)
 - [Use cases](#use-cases)
 - [Comparison with similar integrations](#comparison-with-similar-integrations)
 - [Requirements](#requirements)
+  - [Thermostat requirements](#thermostat-requirements)
 - [Development](#development)
 - [License](#license)
 
@@ -114,7 +132,8 @@ a room to appear in the panel, two conditions must be met:
 - **Boiler control**: Optionally switch a boiler (`climate`, `switch` or
   `input_boolean`) on while at least one room needs heat (a Normal, Comfort or
   Pre-heat period, a valve calling for heat, or a room 0.5 °C below its
-  setpoint, whatever its period), and off otherwise, with minimum on/off times
+  setpoint, whatever its period and its zone's mode, even _Off_), and off
+  otherwise, with minimum on/off times
 - **HA entities & history**: Each zone exposes a mode select and a period
   sensor, each room an effective-period sensor — changes are recorded in the HA
   history and usable in automations
@@ -303,9 +322,7 @@ With [pre-heat](#pre-heat) turned on for a zone, of either kind, its rooms start
 heating before the end of an absence, so that they are already warm when people
 get home.
 
-How early a room may start is normally capped by its **Max lead time**, a
-per-room setting (240 minutes by default). After an absence of **Everyone**, the
-house has more to catch up:
+After an absence of **Everyone**, the house has a lot to catch up:
 
 - A room starts at most **Max pre-heat before a return** ahead: a setting of the
   periods card, 12 hours by default, from 1 to 48.
@@ -395,7 +412,7 @@ default).
   nobody of the room is home in a _Time program & presences_ zone, the next
   arrival of its persons (timetable, calendar or presence & absence period).
 - **Learned lead**: each room learns its heating rate from its past runs, so a
-  slow room starts earlier. Until then it starts 2 hours ahead.
+  slow room starts earlier. Until then it starts 120 minutes ahead.
 - **Valve boost**: the valves get 3 °C above the target to open fully, then the
   plain target early enough not to overshoot; that anticipation is learned too.
 - **Not predictable**: a room whose persons all use HA home tracking, Force
@@ -419,6 +436,20 @@ you assign it to a custom zone.
 | **Max lead time**      | Max minutes the room may start heating early (see [Pre-heat](#pre-heat))                         |
 | **Anticipation**       | Learned: valve wide open (+3 °C) until the target is this many minutes away at the current speed |
 
+With a boiler configured, a room asks it to heat for one or more of these
+reasons, shown on the Overview status line:
+
+- **schedule**: its effective period is Normal, Comfort or Pre-heat;
+- **valve**: one of its valves reports it is heating (the climate entity's
+  `hvac_action`, reported less than 20 minutes ago), whatever the zone's mode,
+  even Off. With such a recent report the valves decide, even if the room reads
+  a little below its setpoint. A valve that Climate Manager has switched off
+  reports nothing. Tado X reports it from its cloud integration only, at each
+  poll;
+- **below setpoint**: without a recent valve report, the room is 0.5 °C below
+  its setpoint, whatever its period (Reduced, Frost protection, an Off zone),
+  and asks until it is back at it.
+
 To turn a room off, assign it to a zone whose mode is **Off** (or create a
 dedicated Off zone for it).
 
@@ -432,10 +463,12 @@ dedicated Off zone for it).
 ### Sensor alignment and Matter valves
 
 A radiator valve reads its own temperature next to the radiator, not the room's.
-With **Enable sensor alignment** (Overview tab), Climate Manager compares both
-over two hours and corrects the valve's temperature offset, half of the gap at a
-time, within ±5 °C. It needs a room temperature sensor and a supported brand
-(Tado X); the card lists every valve with its offset and last change.
+A **room temperature sensor** (the temperature sensor of the room's Home
+Assistant area) gives the real one. With **Enable sensor alignment** (Overview
+tab), Climate Manager compares the valve's reading with that sensor over two
+hours and corrects the valve's temperature offset, half of the gap at a time,
+within ±5 °C. It needs that sensor and a supported model (Tado X); the card
+lists every valve with its offset and last change.
 
 A cloud thermostat such as Tado X can be paired with the Matter entities of its
 valves: drag a Matter entity onto the cloud one on the room card. The paired
@@ -497,17 +530,7 @@ No YAML editing required.
   [Presence & absence periods](#presence--absence-periods))
 - Period temperatures (Normal, Comfort, Reduced, Frost Protection)
 - Boiler: entity to control, its heating / stopped modes (climate entity) and
-  minimum on / off times. The boiler heats while at least one room needs heat,
-  and the status line says why for each room:
-  - **schedule**: its effective period is Normal, Comfort or Pre-heat;
-  - **valve**: one of its valves reports it is heating (the climate entity's
-    `hvac_action`, reported less than 20 minutes ago). With such a recent report
-    the valves decide, even if the room reads a little below its setpoint. A
-    valve switched off by an Off zone does not count. Tado X reports it from its
-    cloud integration only, at each poll;
-  - **below setpoint**: without a recent valve report, the room is 0.5 °C below
-    its setpoint, whatever its period (Reduced, Frost protection, an Off zone),
-    and asks until it is back at it
+  minimum on / off times
 - Sensor alignment (see [Sensor alignment](#sensor-alignment-and-matter-valves))
 
 ### Zones
@@ -617,8 +640,8 @@ every room and condition.
 | `max_temp` of 45 °C at most      | Required | Entities above are taken for boilers or heat pumps and left alone                                      |
 | `current_temperature`            | Advised  | Room temperature when the area has no temperature sensor                                               |
 | `off` mode                       | Optional | An Off zone switches the valve off, else it sets the Frost protection temperature                      |
-| `hvac_action`                    | Optional | Boiler demand from the valve itself; without a recent one, the [0.5 °C rule](#global-settings) applies |
-| A supported brand (Tado X today) | Optional | Sensor alignment, through [exabird/ha-tado-x](https://github.com/exabird/ha-tado-x)                    |
+| `hvac_action`                    | Optional | Boiler demand from the valve itself; without a recent one, the [0.5 °C rule](#rooms-and-zones) applies |
+| A supported model (Tado X today) | Optional | Sensor alignment, through [exabird/ha-tado-x](https://github.com/exabird/ha-tado-x)                    |
 
 ---
 
