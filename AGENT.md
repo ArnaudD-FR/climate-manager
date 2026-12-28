@@ -142,7 +142,8 @@ Before **completing** a milestone or creating a release git tag:
    the result.
 2. Refresh `docs/architecture.md` to reflect any architectural changes made
    during the milestone (new modules, new WS commands, changed data flows,
-   updated design decisions). Commit the updated document.
+   updated design decisions). If `docs/likec4/model.c4` changed, run
+   `make diagrams`. Commit the updated document.
 
 ### Code Style
 

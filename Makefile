@@ -5,7 +5,7 @@ HA_COMPONENT_DIR = /config/custom_components/climate_manager
 SRC_DIR = custom_components/climate_manager
 VERSION := $(shell python3 -c "import json; print(json.load(open('$(SRC_DIR)/manifest.json'))['version'])")
 
-.PHONY: build deploy test lint logs screenshots use-case-data use-case-screenshots release
+.PHONY: build deploy test lint logs screenshots use-case-data use-case-screenshots release diagrams
 
 build:
 	cd frontend && npm install --no-audit --no-fund && npm run build
@@ -45,6 +45,14 @@ screenshots: build
 		bash -c "cd /app/docs && npm install --no-audit --no-fund 2>/dev/null \
 		  && node screenshot.js && THEME=dark node screenshot.js"
 	$(MAKE) use-case-screenshots
+
+diagrams:
+	@for theme in light dark; do \
+		docker run --rm -v "$$(pwd)/docs:/data" \
+			ghcr.io/likec4/likec4:1.62.0 export png --flat -f context -f "co*" \
+			--theme $$theme -o /data/diagrams/$$theme /data/likec4 \
+			|| exit 1; \
+	done
 
 use-case-data:
 	pixi run use-case-data

@@ -16,7 +16,34 @@ Climate Manager is a Home Assistant custom integration in two layers:
 The two talk only over Home Assistant's WebSocket API. There are no REST
 endpoints.
 
+In the C4 diagrams, blue is the system, grey an external system, purple a
+container and light blue with two tabs a component.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)"
+          srcset="diagrams/dark/context.png">
+  <img src="diagrams/light/context.png"
+       alt="C4 system context of Climate Manager">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)"
+          srcset="diagrams/dark/containers.png">
+  <img src="diagrams/light/containers.png"
+       alt="C4 containers: panel, integration and stores">
+</picture>
+
+The C4 diagrams come from [`likec4/model.c4`](likec4/model.c4); `make diagrams`
+exports them.
+
 ## Backend
+
+<picture>
+  <source media="(prefers-color-scheme: dark)"
+          srcset="diagrams/dark/components.png">
+  <img src="diagrams/light/components.png"
+       alt="C4 components of the integration">
+</picture>
 
 | Module                           | Role                                                |
 | -------------------------------- | --------------------------------------------------- |
@@ -51,14 +78,40 @@ across a rebuild.
 An evaluation runs at startup, every minute, after a change from the panel and
 when a valve comes back online. Only one runs at a time.
 
-1. Rebuild the objects if needed and drop the ended presence periods.
-2. Evaluate who is present.
-3. For each zone, resolve every room's period and setpoint, and send it to the
-   valves, all at once.
-4. Start, hold or end pre-heats.
-5. Switch the boiler according to the demand.
-6. Align the valve offsets, if enabled.
-7. Publish the status to the panel and the entities.
+```mermaid
+sequenceDiagram
+  participant T as Trigger
+  participant C as Coordinator
+  participant D as Domain model
+  participant H as Home Assistant
+  participant P as Panel
+  T->>C: evaluate
+  C->>C: rebuild objects if needed, drop ended periods
+  C->>D: who is present?
+  D->>H: person states, calendar events
+  C->>D: evaluate each zone
+  D->>H: setpoints to the valves, all at once
+  C->>D: start, hold or end pre-heats
+  C->>H: switch the boiler
+  C->>H: align the valve offsets
+  C-->>P: status
+  C-->>H: entity states
+```
+
+### A change from the panel
+
+```mermaid
+sequenceDiagram
+  participant P as Panel
+  participant W as WebSocket API
+  participant S as Storage
+  participant C as Coordinator
+  P->>W: climate_manager/set_…
+  W->>S: save the configuration
+  W-->>P: result
+  W->>C: evaluate, in the background
+  C-->>P: status, to subscribers
+```
 
 ### Behaviour
 
@@ -71,6 +124,20 @@ periods of a same person cannot overlap.
 setpoint changed outside Climate Manager is left alone until the next period. A
 valve that comes back online gets its setpoint at once. A valve that does not
 answer times out without delaying the others.
+
+```mermaid
+stateDiagram-v2
+  state "Not sent yet" as New
+  state "Following" as Follow
+  state "Held by a manual change" as Held
+  [*] --> New
+  New --> Follow: setpoint sent
+  Follow --> Follow: new period or setpoint, sent
+  Follow --> Held: changed outside Climate Manager
+  Held --> Follow: next period
+  Follow --> New: valve back online
+  Held --> New: valve back online
+```
 
 **Boiler.** It heats while at least one room with a working valve needs heat:
 
@@ -86,6 +153,27 @@ starts early enough to be warm at the next occupied period or arrival. The valve
 is opened wide, then released before the target so that the radiator's residual
 heat finishes the rise; how early is learned too. After an absence of everyone,
 rooms may start much earlier. A restart resumes a running pre-heat.
+
+```mermaid
+stateDiagram-v2
+  state "No pre-heat" as Idle
+  state "Heating, valve wide open" as Boost
+  state "Heating at the setpoint" as Plain
+  state "Warm, holding" as Warm
+  state "Late, still timing" as Late
+  [*] --> Idle
+  Idle --> Boost: time to start
+  Idle --> Plain: already close to the target
+  Boost --> Plain: close to the target
+  Boost --> Warm: target reached
+  Plain --> Warm: target reached
+  Boost --> Late: occupied time first
+  Plain --> Late: occupied time first
+  Warm --> Idle: occupied time
+  Late --> Idle: reached, or given up
+  Boost --> Idle: cancelled
+  Plain --> Idle: cancelled
+```
 
 **Sensor alignment.** The offset of each valve is corrected so that it reads
 like the room sensor. It compares averages over a long window, only in settled
