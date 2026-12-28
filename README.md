@@ -97,8 +97,8 @@ a room to appear in the panel, two conditions must be met:
 - **Predictive pre-heat**: Rooms start early enough to be warm when needed, at a
   lead learned from how fast each one heats
 - **Presence & absence periods**: Dated absences (holidays, a business trip) or
-  presences (a day off, a guest) override the presence modes; a household
-  absence holds Reduced or Frost protection, and pre-heat has the house warm on
+  presences (a day off, a guest) override the presence modes and, when they
+  cover everyone, the _Time program_ zones too; pre-heat has the house warm on
   return
 - **Gap-fill logic**: When a person is present, Reduced/Frost periods sandwiched
   between Normal/Comfort periods are held at the preceding Normal/Comfort
@@ -259,10 +259,14 @@ cannot know about. Add a period with its **Type** (Absence or Presence), its
 
 - For its dates the period overrides the presence mode of the persons it covers,
   whatever their mode; when it ends the usual mode takes over.
-- Pick the **Persons** it covers, or leave **Everyone**: a household absence
-  holds every room at its **Setback**, the _Time program_ zones too, while the
-  house is empty. The person selection is offered once a zone is in _Time
-  program & presences_; otherwise a period covers everyone.
+- Pick the **Persons** it covers, or leave **Everyone**. The person selection is
+  offered once a zone is in _Time program & presences_; otherwise a period
+  covers everyone.
+- A period for **Everyone** also applies to the _Time program_ zones. An
+  **Absence** holds every room at its **Setback** while the house is empty. A
+  **Presence** heats them as for someone at home: from the first Normal/Comfort
+  period of the day to the end of the last one, gaps filled. A period for some
+  persons leaves these zones on their program.
 - The **Setback** of a household absence is **Reduced** or **Frost protection**.
   The editor proposes Frost protection when the absence lasts more than 2 days,
   and Reduced otherwise; either can be chosen. A person's own absence always
