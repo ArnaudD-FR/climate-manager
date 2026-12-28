@@ -567,6 +567,8 @@ An `AlignmentTarget` names one offset: `key` (memory key: device or entity),
 `name` (logs, panel), `temp_entity_id` (the climate entity compared with the
 room sensor), and optionally `entity_id` / `device_id`.
 
+The reasons behind the Tado X support are in [Tado X](tado-x.md).
+
 **Tado X** (`vendors/tado_x.py`, `TadoX`): one cloud climate entity per room and
 "Radiator Valve X" devices without a climate entity. One target per valve of the
 room: in its area, or, without an area, connected through the zone device

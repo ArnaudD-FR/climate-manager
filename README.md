@@ -404,6 +404,9 @@ valves: drag a Matter entity onto the cloud one on the room card. The paired
 valves then receive the setpoints locally. Pairings that can be recognised are
 made automatically.
 
+Which path is used for what, and why:
+[Tado X: technical choices](docs/tado-x.md).
+
 ### Entities and history
 
 Climate Manager creates one device per zone and one per room (placed in the
@@ -573,7 +576,7 @@ every room and condition.
 | `current_temperature`            | Advised  | Room temperature when the area has no temperature sensor                                               |
 | `off` mode                       | Optional | An Off zone switches the valve off, else it sets the Frost protection temperature                      |
 | `hvac_action`                    | Optional | Boiler demand from the valve itself; without a recent one, the [0.5 °C rule](#global-settings) applies |
-| A supported brand (Tado X today) | Optional | Sensor alignment, through the Tado X cloud integration                                                 |
+| A supported brand (Tado X today) | Optional | Sensor alignment, through [exabird/ha-tado-x](https://github.com/exabird/ha-tado-x)                    |
 
 ---
 
