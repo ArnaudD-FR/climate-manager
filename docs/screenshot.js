@@ -339,6 +339,24 @@ async function main() {
     await page.screenshot({ path: out("persons.png") });
     console.log("✓ persons.png");
 
+    // The menu of a presence period, then the window creating a calendar.
+    const bar = page.locator(
+      "climate-manager-person-card climate-manager-time-bar",
+    );
+    await bar.locator(".segment").nth(1).click();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: out("person-calendars.png") });
+    console.log("✓ person-calendars.png");
+
+    await bar.locator(".popup").getByText("New calendar…").click();
+    const dialog = page.locator("climate-manager-calendar-dialog");
+    await dialog.locator("select").first().selectOption("calendar.alice_sport");
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: out("calendar-dialog.png") });
+    console.log("✓ calendar-dialog.png");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await page.waitForTimeout(500);
+
     // 4. Default Zone tab (Home)
     await clickTab("Home");
     await page.screenshot({ path: out("zone.png") });
@@ -349,8 +367,14 @@ async function main() {
     await page.screenshot({ path: out("zone-upstairs.png") });
     console.log("✓ zone-upstairs.png");
 
-    // 6. Overview again as global-settings alias (same component)
+    // 6. The whole Overview tab: every global setting, down to the boiler
+    // and sensor alignment. The viewport grows to the page's height.
     await clickTab("Overview");
+    const height = await page.evaluate(
+      () => document.documentElement.scrollHeight,
+    );
+    await page.setViewportSize({ width: 1280, height });
+    await page.waitForTimeout(700);
     await page.screenshot({ path: out("global-settings.png") });
     console.log("✓ global-settings.png");
   }

@@ -65,6 +65,22 @@
     { start: '00:00', state: 'absent' }, { start: '08:30', state: 'present' },
     { start: '23:30', state: 'absent' },
   ];
+  // Office days and sport evenings follow Alice's calendars.
+  const aliceOffice = [
+    { start: '00:00', state: 'present' },
+    { start: '07:00', state: 'calendar', calendar_id: 'office' },
+    { start: '19:00', state: 'present' },
+  ];
+  const aliceSport = [
+    { start: '00:00', state: 'present' },
+    { start: '07:00', state: 'calendar', calendar_id: 'office' },
+    { start: '17:00', state: 'calendar', calendar_id: 'sport' },
+    { start: '22:00', state: 'present' },
+  ];
+  const aliceSchedule = {
+    mon: aliceOffice, tue: aliceWD, wed: aliceSport, thu: aliceOffice,
+    fri: aliceWD, sat: aliceWE, sun: aliceWE,
+  };
 
   /** Local "YYYY-MM-DDTHH:MM" of the day `days` from today at `time`. */
   const localDay = (days, time) => {
@@ -89,10 +105,19 @@
       living_room: {},
     },
     persons: {
-      'person.alice': { mode: 'scheduled', room_ids: ['bedroom'],               schedule: mkProg(aliceWD, aliceWE) },
+      'person.alice': {
+        mode: 'scheduled', room_ids: ['bedroom'], schedule: aliceSchedule,
+        calendars: {
+          office: { name: 'Office days', entity_id: 'calendar.alice_work', event_means: 'absent', gap_handling: 'day_span' },
+          sport:  { name: 'Sport',       entity_id: 'calendar.alice_sport', event_means: 'absent' },
+        },
+      },
       'person.bob':   { mode: 'ha',        room_ids: ['living_room', 'kitchen'] },
     },
     climate_entities: ['climate.bedroom_trv', 'climate.kitchen_trv', 'climate.living_room_trv'],
+    boiler: { entity_id: 'switch.boiler', min_on_minutes: 10, min_off_minutes: 5 },
+    boiler_candidates: ['switch.boiler'],
+    alignment_enabled: true,
     // A household holiday, dated from the wall clock so it stays ahead.
     presence_periods: [
       { id: 'holiday', kind: 'absent', start: localDay(5, '09:00'), end: localDay(12, '17:00') },
@@ -106,11 +131,32 @@
       [ZONE_ID]: { mode: 'time_program_presences', active_period: 'normal', mode_entity_id: 'select.upstairs_mode', period_entity_id: 'sensor.upstairs_period' },
     },
     present_persons: ['person.alice'],
+    boiler: {
+      entity_id: 'switch.boiler', on: true, waiting_until: null,
+      demand_rooms: ['bedroom', 'kitchen', 'living_room'],
+      demand_reasons: { bedroom: ['period'], kitchen: ['period'], living_room: ['period'] },
+      demand_entity_id: 'binary_sensor.climate_manager_boiler_demand',
+    },
     rooms_status: [
       { area_id: 'bedroom',     name: 'Bedroom',     entity_ids: ['climate.bedroom_trv'],     temperature: 19.5, humidity: 52, active_period: 'normal',  present_person_count: 1, has_trv: true, period_entity_id: 'sensor.bedroom_period', temperature_entity_id: 'sensor.bedroom_temperature', humidity_entity_id: 'sensor.bedroom_humidity' },
       { area_id: 'kitchen',     name: 'Kitchen',     entity_ids: ['climate.kitchen_trv'],     temperature: 21.0, humidity: 45, active_period: 'normal',  present_person_count: 0, has_trv: true, period_entity_id: 'sensor.kitchen_period' },
       { area_id: 'living_room', name: 'Living Room', entity_ids: ['climate.living_room_trv'], temperature: 20.2, humidity: 48, active_period: 'comfort', present_person_count: 1, has_trv: true, period_entity_id: 'sensor.living_room_period', temperature_entity_id: 'sensor.living_room_temperature' },
     ],
+  };
+
+  const valve = (area, name, offset, reading, room, hoursAgo) => ({
+    entity_id: null, device_id: area, area_id: area, friendly_name: name,
+    supports_alignment: true, vendor: 'Tado X', current_offset: offset,
+    trv_temperature: reading, room_temperature: room,
+    last_aligned_at: new Date(Date.now() - hoursAgo * 3600000).toISOString(),
+  });
+  const ALIGNMENT = {
+    trvs: [
+      valve('bedroom', 'Radiator Valve X 1', -1.2, 19.7, 19.5, 7),
+      valve('kitchen', 'Radiator Valve X 2', -0.4, 21.1, 21.0, 26),
+      valve('living_room', 'Radiator Valve X 3', -2.1, 20.6, 20.2, 2),
+    ],
+    cloud_polling: [{ vendor: 'Tado X', interval: 600 }],
   };
 
   const mockHass = {
@@ -120,6 +166,7 @@
       sendMessagePromise(msg) {
         if (msg.type === 'climate_manager/get_config') return Promise.resolve(JSON.parse(JSON.stringify(CONFIG)));
         if (msg.type === 'climate_manager/get_status')  return Promise.resolve(JSON.parse(JSON.stringify(STATUS)));
+        if (msg.type === 'climate_manager/get_alignment_status') return Promise.resolve(JSON.parse(JSON.stringify(ALIGNMENT)));
         return Promise.resolve({ success: true });
       },
       subscribeMessage(callback) {
@@ -132,6 +179,9 @@
       'climate.bedroom_trv':    { state: 'heat',     attributes: { friendly_name: 'Bedroom TRV',     current_temperature: 19.5, temperature: 20 } },
       'climate.kitchen_trv':    { state: 'heat',     attributes: { friendly_name: 'Kitchen TRV',     current_temperature: 21.0, temperature: 20 } },
       'climate.living_room_trv':{ state: 'heat',     attributes: { friendly_name: 'Living Room TRV', current_temperature: 20.2, temperature: 22 } },
+      'switch.boiler':          { state: 'on',       attributes: { friendly_name: 'Boiler' } },
+      'calendar.alice_work':    { state: 'off',      attributes: { friendly_name: 'Alice work' } },
+      'calendar.alice_sport':   { state: 'off',      attributes: { friendly_name: 'Alice sport' } },
       'person.alice':           { state: 'home',     attributes: { friendly_name: 'Alice' } },
       'person.bob':             { state: 'not_home', attributes: { friendly_name: 'Bob'   } },
     },
