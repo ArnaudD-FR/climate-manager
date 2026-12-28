@@ -134,6 +134,8 @@ async def _generate_variant(
     # its own "calendars"; otherwise the scenario-level calendars are used.
     async_mock_service(hass, "climate", "set_temperature")
     async_mock_service(hass, "climate", "set_hvac_mode")
+    async_mock_service(hass, "switch", "turn_on")
+    async_mock_service(hass, "switch", "turn_off")
     _register_calendar(
         hass, variant.get("calendars", scenario.get("calendars", {}))
     )

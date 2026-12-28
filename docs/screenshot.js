@@ -221,8 +221,20 @@ async function main() {
     const ovName = variantId ? `overview-${variantId}.png` : "overview.png";
     const roomsName = variantId ? `rooms-${variantId}.png` : "rooms.png";
 
-    // Result: Overview (default tab, already active on load).
+    // Result: Overview (default tab, already active on load). With a boiler,
+    // the viewport grows so its card is not cut off.
+    const hasBoiler = JSON.parse(
+      fs.readFileSync(process.env.SCENARIO_JSON, "utf8"),
+    ).config.boiler;
+    if (hasBoiler) {
+      const height = await page.evaluate(
+        () => document.documentElement.scrollHeight,
+      );
+      await page.setViewportSize({ width: 1280, height });
+      await page.waitForTimeout(700);
+    }
     await page.screenshot({ path: out(ovName) });
+    if (hasBoiler) await page.setViewportSize({ width: 1280, height: 900 });
     console.log(`✓ ${ovName}`);
 
     // Result: Rooms tab — expanded first room card (rooms grouped by zone).
