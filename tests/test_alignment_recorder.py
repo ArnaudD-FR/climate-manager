@@ -144,7 +144,7 @@ async def test_not_seeded_before_last_write(hass, fake, freezer):
 async def test_not_seeded_before_persisted_write(
     hass, fake, freezer, hass_storage
 ):
-    """Lucie's room, 2026-10-24: written at 11:14, restarted at 11:18
+    """A bedroom, 2026-10-24: written at 11:14, restarted at 11:18
     while Tado X still reported the old offset; corrected twice."""
     freezer.move_to(_START)
     _set(hass, 20.0, 19.0)

@@ -215,7 +215,7 @@ async def test_readings_moving_together_slowly_measured(hass, fake, freezer):
 
 async def test_readings_moving_together_fast_not_measured(hass, fake, freezer):
     """Both readings rising 0.6 °C/h: next to its radiator the TRV leads
-    the room (Lucie, Thomas, 2026-11), the gap is biased, nothing written."""
+    the room (two bedrooms, 2026-11), the gap is biased, nothing written."""
     aligner, config = _aligner(hass)
 
     await _ramp(
@@ -335,7 +335,7 @@ async def test_measured_while_the_trv_regulates(
         (21.5, 20.0, 20.0),
         # Dining room, 2026-11-23: mean reading 0.6 °C above the setpoint.
         (20.6, 20.0, 20.0),
-        # Valve closed on a radiator still warming its TRV (Lucie's room,
+        # Valve closed on a radiator still warming its TRV (a bedroom,
         # 2026-10-23: 21.1 against 19.0 for an hour).
         (21.1, 19.0, 20.0),
         # Room far below its setpoint, but the TRV reads above it and

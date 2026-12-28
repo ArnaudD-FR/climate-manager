@@ -1939,7 +1939,7 @@ async def test_ws_set_person_config_normalises_the_calendar(
             client,
             {
                 "type": f"{DOMAIN}/set_person_config",
-                "person_id": "person.lucie",
+                "person_id": "person.alex",
                 "config": {"calendar_id": "c", "calendars": {"c": calendar}},
             },
         )
@@ -1947,7 +1947,7 @@ async def test_ws_set_person_config_normalises_the_calendar(
         if not msg["success"]:
             assert msg["error"]["code"] == "invalid_format"
             return None
-        return persons.pop("person.lucie")["calendars"]["c"]
+        return persons.pop("person.alex")["calendars"]["c"]
 
     school = {
         "name": "School",
@@ -1990,13 +1990,13 @@ async def test_ws_set_person_config_prunes_unused_calendars(
             client,
             {
                 "type": f"{DOMAIN}/set_person_config",
-                "person_id": "person.lucie",
+                "person_id": "person.alex",
                 "config": config,
             },
         )
 
     def person():
-        return entry.runtime_data.runtime_config["persons"]["person.lucie"]
+        return entry.runtime_data.runtime_config["persons"]["person.alex"]
 
     def week(state, **extra):
         return {"mon": [{"start": "00:00", "state": state, **extra}]}

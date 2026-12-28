@@ -2472,12 +2472,12 @@ async def test_calendar_last_read_carries_over_to_the_next_cycle(hass):
     }
     coordinator = _make_simple_coordinator(hass)
     coordinator._data.runtime_config["persons"] = {
-        "person.lucie": {
+        "person.alex": {
             "mode": "calendar",
             "calendar_id": "c",
             "calendars": {
                 "c": {
-                    "entity_id": "calendar.lucie",
+                    "entity_id": "calendar.alex",
                     "event_means": "absent",
                 }
             },
@@ -2485,7 +2485,7 @@ async def test_calendar_last_read_carries_over_to_the_next_cycle(hass):
             "room_ids": [],
         }
     }
-    answer = {"calendar.lucie": {"events": [lesson]}}
+    answer = {"calendar.alex": {"events": [lesson]}}
 
     async def get_events(call):
         if answer is None:
@@ -2500,11 +2500,11 @@ async def test_calendar_last_read_carries_over_to_the_next_cycle(hass):
     )
 
     await coordinator.async_evaluate()
-    assert coordinator._persons["person.lucie"]._last_home is False
+    assert coordinator._persons["person.alex"]._last_home is False
 
     answer = None
     await coordinator.async_evaluate()
-    assert coordinator._persons["person.lucie"]._last_home is False
+    assert coordinator._persons["person.alex"]._last_home is False
 
 
 def test_household_period_logged_once_per_change(hass, caplog):

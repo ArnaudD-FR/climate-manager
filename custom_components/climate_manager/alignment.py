@@ -120,7 +120,7 @@ _STABLE_TOLERANCE = 0.2
 # 15-140 % of measurable time per room. Under 0.3 °C/h their gap matched
 # the stable one within 0.15 °C (2026-11-18 to 28); at 0.3-1 °C/h the TRV
 # leads the room next to its radiator and the gap was off by up to 1.2 °C
-# (Lucie, Thomas).
+# (two bedrooms).
 _PARALLEL_MAX_SLOPE = 0.3
 # A room more than _IDLE_MARGIN (°C) above the TRV setpoint keeps the valve
 # shut: the reading regulates nothing, and next to a cold radiator it reads
@@ -567,7 +567,7 @@ class SensorAligner:
         here or as its vendor recorded it (a change made elsewhere): a
         write restarts its window, a restart must not undo that (the same
         gap would be corrected twice). Tado X reports a write late: its
-        offset sensor changed only at the next poll (Lucie's room,
+        offset sensor changed only at the next poll (a bedroom,
         2026-10-24 11:14, restarted 11:18, corrected twice).
         """
         trvs = {t.temp_entity_id for t in targets}

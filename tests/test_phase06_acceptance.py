@@ -16,6 +16,8 @@ The Gap 1 integration test (set_zone_time_program happy path) is in test_websock
 import subprocess
 from pathlib import Path
 
+_ROOT = Path(__file__).resolve().parents[1]
+
 
 # ============================================================================
 # Gap 2: UI-01 — "Global Settings" tab label in main.ts
@@ -24,9 +26,7 @@ from pathlib import Path
 
 def test_main_tab_overview_label():
     """Verify the first tab button in main.ts is labeled 'Overview'."""
-    main_ts = Path(
-        "/home/arnaud/dev/climate_manager/frontend/src/main.ts"
-    ).read_text()
+    main_ts = (_ROOT / "frontend/src/main.ts").read_text()
 
     assert "Overview" in main_ts, (
         "main.ts tab bar does not have 'Overview' button label"
@@ -44,9 +44,7 @@ def test_room_card_zone_badge_present():
     Requirement: Every room card header row has a zone badge showing the zone
     display name (ASSIGN-03). The badge uses class="zone-badge" for styling.
     """
-    room_card = Path(
-        "/home/arnaud/dev/climate_manager/frontend/src/components/room-card.ts"
-    ).read_text()
+    room_card = (_ROOT / "frontend/src/components/room-card.ts").read_text()
 
     # Must have the CSS class definition
     assert ".zone-badge" in room_card, (
@@ -75,9 +73,7 @@ def test_zone_tab_isdefault_hides_delete():
     Requirement: Default Zone tab (isDefault=true) does not render a Delete button.
     The render logic must check isDefault and conditionally render the delete row.
     """
-    zone_tab = Path(
-        "/home/arnaud/dev/climate_manager/frontend/src/components/zone-tab.ts"
-    ).read_text()
+    zone_tab = (_ROOT / "frontend/src/components/zone-tab.ts").read_text()
 
     # Must have isDefault property
     assert "@property({ type: Boolean }) isDefault = false" in zone_tab, (
@@ -109,9 +105,7 @@ def test_zone_tab_isdefault_routes_global_endpoints():
     and ws.setZoneTimeProgram("default", ...) paths as custom zones — the old
     setGlobalMode / setTimeProgram wrappers are removed.
     """
-    zone_tab = Path(
-        "/home/arnaud/dev/climate_manager/frontend/src/components/zone-tab.ts"
-    ).read_text()
+    zone_tab = (_ROOT / "frontend/src/components/zone-tab.ts").read_text()
 
     # Phase 14: Default Zone mode changes via setZoneMode(this.zoneId, ...)
     assert "this.ws.setZoneMode(" in zone_tab, (
@@ -150,12 +144,8 @@ def test_null_zone_id_payload_present():
     _onZoneChange when selecting the Default Zone option. This ensures
     JSON.stringify preserves the key so the backend can interpret null as "pop key".
     """
-    zone_tab = Path(
-        "/home/arnaud/dev/climate_manager/frontend/src/components/zone-tab.ts"
-    ).read_text()
-    room_card = Path(
-        "/home/arnaud/dev/climate_manager/frontend/src/components/room-card.ts"
-    ).read_text()
+    zone_tab = (_ROOT / "frontend/src/components/zone-tab.ts").read_text()
+    room_card = (_ROOT / "frontend/src/components/room-card.ts").read_text()
 
     # zone_tab.ts must use zone_id: null (not undefined)
     # Count occurrences of "zone_id: null" in zone-tab
@@ -201,7 +191,7 @@ def test_frontend_vite_build():
     NOTE: tsc --noEmit may fail due to pre-existing time-bar.ts errors;
     we check vite build instead which is more pragmatic.
     """
-    frontend_dir = Path("/home/arnaud/dev/climate_manager/frontend")
+    frontend_dir = _ROOT / "frontend"
 
     # Run the Vite build
     result = subprocess.run(
@@ -219,9 +209,7 @@ def test_frontend_vite_build():
     )
 
     # Verify the output bundle exists (Vite outputs to custom_components/climate_manager/www/panel.js)
-    panel_js = Path(
-        "/home/arnaud/dev/climate_manager/custom_components/climate_manager/www/panel.js"
-    )
+    panel_js = _ROOT / "custom_components/climate_manager/www/panel.js"
     assert panel_js.exists(), (
         f"Vite build succeeded but panel.js not found at {panel_js}"
     )

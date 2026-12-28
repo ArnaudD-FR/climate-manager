@@ -34,7 +34,7 @@ def _legacy_person() -> dict:
 
 def test_identical_settings_become_one_calendar():
     person = _legacy_person()
-    migrate_calendars("person.lucie", person)
+    migrate_calendars("person.alex", person)
 
     first = person["schedule"]["mon"][0]["calendar_id"]
     assert person["calendar_id"] == first
@@ -56,11 +56,11 @@ def test_identical_settings_become_one_calendar():
 
 def test_migration_is_repeatable():
     person = _legacy_person()
-    migrate_calendars("person.lucie", person)
+    migrate_calendars("person.alex", person)
     once = copy.deepcopy(person)
-    migrate_calendars("person.lucie", person)
+    migrate_calendars("person.alex", person)
     again = _legacy_person()
-    migrate_calendars("person.lucie", again)
+    migrate_calendars("person.alex", again)
 
     assert person == once
     assert again == once
@@ -70,12 +70,12 @@ async def test_load_migrates_stored_persons(hass, hass_storage):
     hass_storage[STORAGE_KEY] = {
         "version": 2,
         "key": STORAGE_KEY,
-        "data": {"persons": {"person.lucie": _legacy_person()}},
+        "data": {"persons": {"person.alex": _legacy_person()}},
     }
 
     config = await ClimateManagerStore(hass).async_load()
 
-    person = config["persons"]["person.lucie"]
+    person = config["persons"]["person.alex"]
     assert len(person["calendars"]) == 2
     assert "calendar_config" not in person
 
@@ -88,7 +88,7 @@ def test_settings_left_on_a_present_period_are_dropped():
     }
     person = {"schedule": {"mon": [stale], "tue": [_period(SCHOOL)]}}
 
-    migrate_calendars("person.lucie", person)
+    migrate_calendars("person.alex", person)
 
     assert [c["name"] for c in person["calendars"].values()] == ["School times"]
     assert person["schedule"]["mon"][0] == {

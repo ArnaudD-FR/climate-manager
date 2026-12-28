@@ -627,7 +627,7 @@ async def test_far_arrival_does_not_mask_setpoint_increase(
 
 @pytest.mark.freeze_time("2026-06-01 06:30:00")  # Monday 06:30 UTC
 async def test_no_preheat_toward_a_setpoint_already_applied(hass):
-    """Lucie's room, 2026-10-23: home since noon, so the zone pushes
+    """A bedroom, 2026-10-23: home since noon, so the zone pushes
     Normal while its program is Reduced until 17:00. That 17:00 increase
     is no increase for the room: no pre-heat, and a running one ends."""
     from custom_components.climate_manager.coordinator import (
