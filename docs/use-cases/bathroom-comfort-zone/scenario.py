@@ -3,7 +3,7 @@
 
 A scenario is the *user-authored* world: the zones / rooms / persons a user
 would configure, plus the surrounding Home Assistant state (TRV temperatures,
-person entities, calendar events) and a single pinned moment in time. The
+calendar events) and a single pinned moment in time. The
 generator (docs/use-cases/generate.py) feeds this to the real coordinator and
 records the status it computes — no hand-written status values.
 
@@ -57,51 +57,10 @@ def _week(wd, we):
     }
 
 
-# --- Alex's presence schedule ----------------------------------------------
-_ALEX_WD = [
-    {"start": "00:00", "state": "present"},
-    {"start": "08:30", "state": "absent"},
-    {"start": "18:00", "state": "present"},
-]
-_ALEX_WE = [
-    {"start": "00:00", "state": "present"},
-]
-
-# Alex uses Scheduled presence, so his present/away state comes from his
-# schedule and the clock (absent 08:30-18:00 on weekdays). The two variants are
-# therefore two moments: 20:00 (home, Home zone Normal) and 12:00 (at work, Home
-# zone Reduced). The Bathrooms zone is plain "Time program" with nobody
-# assigned, so across both moments it follows only its own clock (Comfort in the
-# evening, Reduced midday), never Alex's presence. The away TRV temperatures are
-# cosmetic.
-_AWAY = {
-    "person.alex": {"state": "not_home"},
-    "climate.bedroom_trv": {"attributes": {"current_temperature": 18.1}},
-    "climate.living_room_trv": {"attributes": {"current_temperature": 18.5}},
-}
-
 SCENARIO = {
     "slug": "bathroom-comfort-zone",
-    "variants": [
-        {
-            "id": "present",
-            "now": "2026-06-03T20:00:00+00:00",
-            "caption": (
-                "Wednesday 20:00, Alex home: the Home zone is at Normal and "
-                "the Bathrooms zone is at Comfort (its 19:00 evening period)."
-            ),
-        },
-        {
-            "id": "away",
-            "now": "2026-06-03T12:00:00+00:00",
-            "caption": (
-                "Wednesday 12:00, Alex at work: the Home zone sets back to "
-                "Reduced. The Bathrooms zone shows Reduced too, but from its "
-                "own midday schedule, not from Alex's absence."
-            ),
-            "states": _AWAY,
-        },
-    ],
+    # Wednesday evening: the hour when the two programs differ.
+    "now": "2026-06-03T20:00:00+00:00",
     "config": {
         "period_temperatures": {
             "frost_protection": 7,
@@ -109,16 +68,13 @@ SCENARIO = {
             "normal": 20,
             "comfort": 22,
         },
-        # Default Zone "Home": presence-driven — Alex must be present for
-        # the living areas to heat to their scheduled period.
+        # Default Zone "Home": the program of the living areas.
         "default_zone": {
             "name": "Home",
-            "mode": "time_program_presences",
+            "mode": "time_program",
             "time_program": _week(_HOME_WD, _HOME_WE),
         },
-        # Custom "Bathrooms" zone — schedule-only, no person needed. The
-        # bathrooms heat to comfort on their own program regardless of who
-        # is home.
+        # Custom "Bathrooms" zone: the bathrooms heat on their own program.
         "zones": {
             BATH_ZONE: {
                 "name": "Bathrooms",
@@ -126,24 +82,15 @@ SCENARIO = {
                 "time_program": _week(_BATH_WD, _BATH_WE),
             },
         },
-        # Both bathrooms join the Bathrooms zone (time_program — no person
-        # needed); living areas stay Default Zone (presences — Alex assigned).
+        # Both bathrooms join the Bathrooms zone; the living areas stay in
+        # the Default Zone.
         "rooms": {
             "main_bathroom": {"zone_id": BATH_ZONE},
             "ensuite": {"zone_id": BATH_ZONE},
             "living_room": {},
             "bedroom": {},
         },
-        "persons": {
-            "person.alex": {
-                "mode": "scheduled",
-                "schedule_type": "single",
-                # Alex assigned only to Home-zone rooms; bathrooms need no
-                # person because their zone is time_program.
-                "room_ids": ["bedroom", "living_room"],
-                "schedule": _week(_ALEX_WD, _ALEX_WE),
-            },
-        },
+        "persons": {},
         "climate_entities": [
             "climate.main_bathroom_trv",
             "climate.ensuite_trv",
@@ -199,10 +146,6 @@ SCENARIO = {
                     "current_temperature": 19.4,
                     "temperature": 20,
                 },
-            },
-            "person.alex": {
-                "state": "home",
-                "attributes": {"friendly_name": "Alex"},
             },
         },
         "areas": {

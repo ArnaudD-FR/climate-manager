@@ -234,9 +234,10 @@ async function main() {
 
     // Result: Overview (default tab, already active on load). With a boiler,
     // the whole page, so that its card is not cut off.
-    const hasBoiler = JSON.parse(
+    const { boiler: hasBoiler, persons } = JSON.parse(
       fs.readFileSync(process.env.SCENARIO_JSON, "utf8"),
-    ).config.boiler;
+    ).config;
+    const hasPersons = Object.keys(persons || {}).length > 0;
     if (hasBoiler) await capturePage(out(ovName));
     else await page.screenshot({ path: out(ovName) });
     console.log(`✓ ${ovName}`);
@@ -248,33 +249,16 @@ async function main() {
     console.log(`✓ ${roomsName}`);
 
     if (captureConfig) {
-      // Config: Persons tab — expanded first person card. If the card has an
-      // Even / Odd week switcher, capture one screenshot per parity
-      // (persons-even.png / persons-odd.png) so both schedules are documented;
-      // otherwise capture a single persons.png.
-      await clickTab("Persons");
-      await expandFirstCard("climate-manager-persons-tab");
+      if (hasPersons) {
+        // Config: Persons tab — expanded first person card. If the card has an
+        // Even / Odd week switcher, capture one screenshot per parity
+        // (persons-even.png / persons-odd.png) so both schedules are documented;
+        // otherwise capture a single persons.png.
+        await clickTab("Persons");
+        await expandFirstCard("climate-manager-persons-tab");
 
-      // Detect week-switcher tabs inside the person card's shadow DOM.
-      const weekTabs = await page.evaluate(() => {
-        const host = document.querySelector("#mount climate-manager-panel");
-        const tab = host?.shadowRoot?.querySelector(
-          "climate-manager-persons-tab",
-        );
-        const card = tab?.shadowRoot?.querySelector(
-          "climate-manager-person-card",
-        );
-        const btns = [
-          ...(card?.shadowRoot?.querySelectorAll(
-            ".week-switcher ha-tab-group-tab",
-          ) ?? []),
-        ];
-        return btns.map((b) => b.textContent.trim()).filter(Boolean);
-      });
-
-      // Click a week-switcher tab by its label, inside the person card.
-      const clickWeekTab = async (label) => {
-        const ok = await page.evaluate((text) => {
+        // Detect week-switcher tabs inside the person card's shadow DOM.
+        const weekTabs = await page.evaluate(() => {
           const host = document.querySelector("#mount climate-manager-panel");
           const tab = host?.shadowRoot?.querySelector(
             "climate-manager-persons-tab",
@@ -287,25 +271,44 @@ async function main() {
               ".week-switcher ha-tab-group-tab",
             ) ?? []),
           ];
-          const btn = btns.find((b) => b.textContent.trim() === text);
-          if (!btn) return false;
-          btn.click();
-          return true;
-        }, label);
-        if (!ok) throw new Error(`Week tab "${label}" not found`);
-        await page.waitForTimeout(500);
-      };
+          return btns.map((b) => b.textContent.trim()).filter(Boolean);
+        });
 
-      if (weekTabs.length > 0) {
-        for (const label of weekTabs) {
-          await clickWeekTab(label);
-          const file = `persons-${label.toLowerCase()}.png`;
-          await capturePage(out(file));
-          console.log(`✓ ${file}`);
+        // Click a week-switcher tab by its label, inside the person card.
+        const clickWeekTab = async (label) => {
+          const ok = await page.evaluate((text) => {
+            const host = document.querySelector("#mount climate-manager-panel");
+            const tab = host?.shadowRoot?.querySelector(
+              "climate-manager-persons-tab",
+            );
+            const card = tab?.shadowRoot?.querySelector(
+              "climate-manager-person-card",
+            );
+            const btns = [
+              ...(card?.shadowRoot?.querySelectorAll(
+                ".week-switcher ha-tab-group-tab",
+              ) ?? []),
+            ];
+            const btn = btns.find((b) => b.textContent.trim() === text);
+            if (!btn) return false;
+            btn.click();
+            return true;
+          }, label);
+          if (!ok) throw new Error(`Week tab "${label}" not found`);
+          await page.waitForTimeout(500);
+        };
+
+        if (weekTabs.length > 0) {
+          for (const label of weekTabs) {
+            await clickWeekTab(label);
+            const file = `persons-${label.toLowerCase()}.png`;
+            await capturePage(out(file));
+            console.log(`✓ ${file}`);
+          }
+        } else {
+          await capturePage(out("persons.png"));
+          console.log("✓ persons.png");
         }
-      } else {
-        await capturePage(out("persons.png"));
-        console.log("✓ persons.png");
       }
 
       // Config: zone schedule tabs — one screenshot per zone. The weekly time
@@ -318,6 +321,7 @@ async function main() {
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-+|-+$/g, "");
+
       const zoneLabels = await page.evaluate(() => {
         const host = document.querySelector("#mount climate-manager-panel");
         const btns = [
