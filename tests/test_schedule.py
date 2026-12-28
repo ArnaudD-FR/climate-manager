@@ -730,6 +730,41 @@ def test_presence_period_before_the_scheduled_arrival():
     )
 
 
+def test_presence_period_right_after_an_absence_is_the_arrival():
+    """The period wins over a schedule absent at the absence's return."""
+    trip = _period("absent", "2026-11-05T08:00", "2026-11-12T10:00")
+    stay = _period(
+        "present", "2026-11-12T10:00", "2026-11-20T12:00", period_id="p2"
+    )
+    now = datetime.datetime(2026, 11, 8, 12, 0)
+    ret = datetime.datetime(2026, 11, 12, 10, 0)
+    for person in (WORKER, {"mode": PRESENCE_ABSENT}):
+        assert next_arrival("person.a", person, [trip, stay], now) == ret
+
+
+def test_presence_period_between_the_return_and_the_schedule():
+    trip = _period("absent", "2026-11-05T08:00", "2026-11-12T10:00")
+    stay = _period(
+        "present", "2026-11-12T14:00", "2026-11-12T16:00", period_id="p2"
+    )
+    now = datetime.datetime(2026, 11, 8, 12, 0)
+    assert next_arrival("person.a", WORKER, [trip, stay], now) == (
+        datetime.datetime(2026, 11, 12, 14, 0)
+    )
+
+
+def test_absence_right_after_an_absence_pushes_the_arrival():
+    trip = _period("absent", "2026-11-05T08:00", "2026-11-12T10:00")
+    more = _period(
+        "absent", "2026-11-12T10:00", "2026-11-14T18:30", period_id="p2"
+    )
+    now = datetime.datetime(2026, 11, 8, 12, 0)
+    ha = {"mode": PRESENCE_HA}
+    assert next_arrival("person.a", ha, [trip, more], now) == (
+        datetime.datetime(2026, 11, 14, 18, 30)
+    )
+
+
 def test_increase_on_return_when_the_program_is_warmer():
     now = datetime.datetime(2026, 11, 8, 12, 0)
     assert next_increase_with_absences(

@@ -895,25 +895,29 @@ def next_arrival(
 ) -> datetime.datetime | None:
     """Return the next time an away person comes home, periods included.
 
+    - Inside a presence period: None (the person is home).
     - Inside an absence period: its return, or the usual mode's next
       arrival after it (see _arrival_on_return).
-    - Inside a presence period: None (the person is home).
     - Otherwise the usual mode's next arrival (none for the HA and forced
-      modes), unless a presence period starts first, and pushed to the
-      return of an absence period it falls in.
+      modes).
+
+    A later presence period starting first is the arrival instead, and an
+    arrival falling in a later absence period is pushed to its return.
     """
     active = active_presence_period(periods, now, person_id)
+    # Periods ended by then no longer weigh on the arrival.
+    since = now
     if active is not None:
         if active["kind"] == PRESENCE_PERIOD_PRESENT:
             return None
-        _, ret = period_bounds(active, now.tzinfo)
-        return _arrival_on_return(
-            person_config, ret, calendar_cache, start_of_local_day
+        _, since = period_bounds(active, now.tzinfo)
+        arrival = _arrival_on_return(
+            person_config, since, calendar_cache, start_of_local_day
         )
-
-    arrival = next_occupied_at(
-        person_config, now, calendar_cache, start_of_local_day
-    )
+    else:
+        arrival = next_occupied_at(
+            person_config, now, calendar_cache, start_of_local_day
+        )
     upcoming = sorted(
         (
             period_bounds(p, now.tzinfo) + (p["kind"],)
@@ -923,7 +927,7 @@ def next_arrival(
         key=lambda bounds: bounds[0],
     )
     for start, end, kind in upcoming:
-        if start <= now:
+        if start <= now or end <= since:
             continue
         if arrival is not None and arrival < start:
             break

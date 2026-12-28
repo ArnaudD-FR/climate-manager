@@ -189,11 +189,13 @@ not overlap (`validate_presence_periods`).
   that time, the next scheduled arrival after it; never for Force Absent; HA,
   Force Present and Calendar persons are assumed home on return), the start of a
   presence period, or the scheduled arrival pushed to the return of an absence
-  it falls in. A dated period makes any mode predictable (`preheat_suppressed`
-  only when no assigned person has a mode or a period giving an arrival). In a
-  Time program zone, `next_increase_with_absences` replaces the next setpoint
-  increase: the return when the program is warmer than the absence's setback
-  then, and no increase inside a household absence. An arrival targets
+  it falls in. The periods following an active absence count the same way: a
+  presence period starting at its return is the arrival. A dated period makes
+  any mode predictable (`preheat_suppressed` only when no assigned person has a
+  mode or a period giving an arrival). In a Time program zone,
+  `next_increase_with_absences` replaces the next setpoint increase: the return
+  when the program is warmer than the absence's setback then, and no increase
+  inside a household absence. An arrival targets
   `compute_occupied_temp(program, arrival, present)`, so a return inside a
   Reduced gap between two Normal periods is pre-heated to Normal.
 - **Status in the panel**: each `rooms_status[]` entry carries `preheat_return`
