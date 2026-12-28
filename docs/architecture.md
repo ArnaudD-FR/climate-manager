@@ -370,13 +370,13 @@ the default anticipation, a value tuned before is ignored (the kitchen, tuned to
 `preheat | room=… anticipation=a→bmin overshoot=…`. Minutes, not °C: after the
 release the radiator keeps warming the room for about its time constant τ, so
 the overshoot is about τ × the current speed — a hotter flow (cold weather)
-overshoots more in °C for the same τ. A legacy `boost_factor` key (the former
-factor model) is dropped from the store, and the registry entries of its
+overshoots more in °C for the same τ. A legacy `boost_factor` key is dropped
+from the store, and the registry entries of its
 `sensor.<area_id>_preheat_boost_factor` at setup
 (`sensor._remove_retired_sensors`). **Sensor alignment** (`alignment.py`,
-`SensorAligner`, owned by the coordinator; formerly "calibration": the TRV is
-not calibrated, only asked to follow the room sensor): incremental offset toward
-the room reference sensor, for the alignment targets the vendors resolve (see
+`SensorAligner`, owned by the coordinator; the TRV is not calibrated, only asked
+to follow the room sensor): incremental offset toward the room reference sensor,
+for the alignment targets the vendors resolve (see
 [Vendors](#vendors--vendors)). Clamped ±5°C with a threshold guard to avoid
 jitter: `alignment_threshold` (0.5 °C). The gap compared is the time-weighted
 mean of the room sensor minus that of the TRV reading over the last 120 min
