@@ -8,10 +8,10 @@ the Tado cloud provides them. This page says which path is used for what.
 ## Expected integration
 
 The cloud side is [exabird/ha-tado-x](https://github.com/exabird/ha-tado-x)
-(domain `tado_x`), added to HACS as a custom repository; Climate Manager is used
-with its version 1.8.11. The official Home Assistant `tado` integration is for
-the earlier Tado generations and is not supported here: its valves get no offset
-alignment and no automatic pairing.
+(domain `tado_x`), version 1.8.11 or later, added to HACS as a custom
+repository. The official Home Assistant `tado` integration is for the earlier
+Tado generations and is not supported here: its valves get no offset alignment
+and no automatic pairing.
 
 The local side is Home Assistant's own Matter integration.
 
@@ -59,8 +59,7 @@ The cloud entity reports `hvac_action: heating` while its heating power is above
 
 Tado limits the number of cloud calls per day. Each poll costs 3 calls: at a
 10-minute interval that is 432 calls a day, which leaves room for offset writes
-on a 1000-call quota. With `tado_x` 1.8.11, one offset write costs up to 4
-calls.
+on a 1000-call quota. One offset write costs up to 4 calls.
 
 This is why setpoints are not sent through the cloud, and why an offset is
 written at most once every 30 minutes per valve, failed attempts included.
