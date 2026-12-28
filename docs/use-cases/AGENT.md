@@ -137,7 +137,7 @@ stored values. Do not write `time_program_presences`, `room_ids`, `zone_id`,
 | gap handling    | Return home between events / Absent all day (first to last event) / Return home in long gaps only |
 | wake-up lead    | Wake-up advance                                                                                   |
 | pre-heat        | Pre-heat / Max lead time / Pre-heating → XX.X°C                                                   |
-| dated periods   | Presence & absence periods / Absence / Presence / Start / Return / Everyone / Away / Home         |
+| dated periods   | Presence & absence periods / Absence / Presence / Start / Return / End / Everyone / Away / Home   |
 
 Each README is a conceptual showcase: persona intro, a Household layout table
 (Room | Zone | Floor | Heats when), a presence/schedule section, a "Rooms driven

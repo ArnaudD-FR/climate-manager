@@ -1769,7 +1769,7 @@ async def test_ws_presence_period_create_update_delete(hass, hass_ws_client):
     [
         # Return before the start.
         {"start": "2026-11-12T18:30", "end": "2026-11-05T08:00"},
-        # Return already past.
+        # Period already ended.
         {"start": "2026-10-20T08:00", "end": "2026-10-25T18:30"},
         # Not a local date and time.
         {"start": "2026-11-05", "end": "2026-11-12T18:30"},

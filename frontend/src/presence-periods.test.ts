@@ -14,6 +14,7 @@ import {
   hasPresenceZone,
   isLocalDateTime,
   joinLocal,
+  periodEndLabel,
   periodStatus,
   personPeriodBadge,
   selectionToPersonIds,
@@ -172,4 +173,9 @@ test("periodStatus: in progress, with the rooms pre-heating for the return", () 
   assert.deepEqual(periodStatus(holiday, "2026-02-22T10:00", rooms, name), {
     preheating: ["BEDROOM"],
   });
+});
+
+test("periodEndLabel: only an absence has a return", () => {
+  assert.equal(periodEndLabel("absent"), "Return");
+  assert.equal(periodEndLabel("present"), "End");
 });

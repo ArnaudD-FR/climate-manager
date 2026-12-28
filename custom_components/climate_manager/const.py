@@ -61,7 +61,7 @@ PRESENCE_CALENDAR = "calendar"
 
 # Dated presence / absence periods (runtime_config["presence_periods"]):
 # a period overrides the presence mode of the persons it covers, from its
-# start (included) to its end, the return (excluded). Without person_ids
+# start (included) to its end (excluded). Without person_ids
 # it covers the whole household, time program zones included.
 PRESENCE_PERIOD_ABSENT = "absent"
 PRESENCE_PERIOD_PRESENT = "present"

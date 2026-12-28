@@ -104,7 +104,7 @@ export type AbsenceSetback = "reduced" | "frost_protection";
 
 /**
  * A dated presence / absence period: overrides the presence mode of the
- * persons it covers from start (included) to end, the return (excluded).
+ * persons it covers from start (included) to end (excluded).
  * Bounds are local "YYYY-MM-DDTHH:MM" times in the HA time zone.
  */
 export interface PresencePeriod {

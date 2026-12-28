@@ -1604,7 +1604,7 @@ def _make_ws_set_presence_period(entry: ClimateManagerConfigEntry):
         if valid:
             now = dt_util.now()
             if period_bounds(period, now.tzinfo)[1] <= now:
-                valid, error = False, "The return is already past"
+                valid, error = False, "The period has already ended"
         if not valid:
             connection.send_error(
                 msg["id"], websocket_api.ERR_INVALID_FORMAT, error

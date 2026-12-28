@@ -233,10 +233,10 @@ If present all day: room heats 06:00–22:00, holding Normal during the
 
 **Presence & absence periods** (Overview tab) cover dates the weekly schedule
 cannot know about. Add a period with its **Type** (Absence or Presence), its
-**Start** and its **Return**:
+**Start** and its **Return** (absence) or **End** (presence):
 
 - For its dates the period overrides the presence mode of the persons it covers,
-  whatever their mode; at the return the usual mode takes over.
+  whatever their mode; when it ends the usual mode takes over.
 - Pick the **Persons** it covers, or leave **Everyone**: a household absence
   holds every room at its **Setback**, the _Time program_ zones too, while the
   house is empty. The person selection is offered once a zone is in _Time
@@ -245,9 +245,9 @@ cannot know about. Add a period with its **Type** (Absence or Presence), its
   The editor proposes Frost protection when the absence lasts more than 2 days,
   and Reduced otherwise; either can be chosen. A person's own absence always
   gives Reduced.
-- Pre-heat aims at the return: rooms with a max lead time are warm when the
-  household walks in. Coming back from a household absence is a bigger rise, so
-  a room may start up to 12 hours ahead, beyond its **Max lead time**, and 12
+- Pre-heat aims at an absence's return: rooms with a max lead time are warm when
+  the household walks in. Coming back from a household absence is a bigger rise,
+  so a room may start up to 12 hours ahead, beyond its **Max lead time**, and 12
   hours ahead while its heating rate is still learned. Walls cooled during the
   absence slow the rise, so the lead from the learned rate gets a 50 % margin
   instead of 10 %. Coming back from Frost protection teaches the room no rate.

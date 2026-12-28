@@ -1038,7 +1038,7 @@ def validate_presence_periods(periods: list) -> tuple[bool, str]:
         except ValueError as err:
             return False, f"period {i}: {err}"
         if end <= start:
-            return False, f"period {i}: the return must follow the start"
+            return False, f"period {i}: the end must follow the start"
         person_ids = period.get("person_ids")
         if person_ids is not None and (
             not isinstance(person_ids, list)

@@ -26,6 +26,7 @@ import {
   hasPresenceZone,
   isLocalDateTime,
   joinLocal,
+  periodEndLabel,
   periodStatus,
   SETBACK_LABELS,
   selectionToPersonIds,
@@ -317,12 +318,14 @@ export class PresencePeriodsCard extends LitElement {
   private async _onSave() {
     const draft = this._draft;
     if (!draft) return;
+    const endName = periodEndLabel(draft.kind).toLowerCase();
     if (!isLocalDateTime(draft.start) || !isLocalDateTime(draft.end)) {
-      this.panel.showToast("Enter a start and a return", true);
+      const article = draft.kind === "absent" ? "a" : "an";
+      this.panel.showToast(`Enter a start and ${article} ${endName}`, true);
       return;
     }
     if (draft.end <= draft.start) {
-      this.panel.showToast("The return must follow the start", true);
+      this.panel.showToast(`The ${endName} must follow the start`, true);
       return;
     }
     const pickPersons = hasPresenceZone(this.config);
@@ -461,7 +464,9 @@ export class PresencePeriodsCard extends LitElement {
         ${this._renderWhen("Start", draft.start, (start) =>
           this._update({ start }),
         )}
-        ${this._renderWhen("Return", draft.end, (end) => this._update({ end }))}
+        ${this._renderWhen(periodEndLabel(draft.kind), draft.end, (end) =>
+          this._update({ end }),
+        )}
         ${pickPersons
           ? this._renderPersons(draft)
           : html`<p class="hint">Everyone</p>`}
@@ -553,8 +558,8 @@ export class PresencePeriodsCard extends LitElement {
         <div class="card-header">Presence &amp; absence periods</div>
         <div class="card-content">
           <p class="hint">
-            A period overrides the presence mode from its start to the return;
-            rooms with pre-heat are warm on return.
+            A period overrides the presence mode from its start to its end;
+            after an absence, rooms with pre-heat are warm on return.
             ${hasPresenceZone(this.config)
               ? ""
               : html`No zone uses Time program &amp; presences: a period applies

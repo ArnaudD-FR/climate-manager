@@ -542,7 +542,7 @@ class ClimateManagerCoordinator:
     async def _async_prune_presence_periods(
         self, config: dict, now: datetime
     ) -> list:
-        """Drop the presence periods whose return has passed, and save.
+        """Drop the presence periods that have ended, and save.
 
         Returns the periods left. A failed save keeps them pruned in
         memory; the next config save persists it.

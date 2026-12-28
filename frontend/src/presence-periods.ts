@@ -13,6 +13,7 @@ import type {
   ClimateConfig,
   Hass,
   PresencePeriod,
+  PresencePeriodKind,
   RoomStatus,
 } from "./types.js";
 
@@ -100,6 +101,11 @@ export function formatPeriodDate(value: string, amPm = false): string {
   const [, month, day] = date.split("-");
   const when = formatTime(time, amPm);
   return `${Number(day)} ${MONTHS[Number(month) - 1]} ${when}`;
+}
+
+/** An absence ends with a return home; a presence simply ends. */
+export function periodEndLabel(kind: PresencePeriodKind): "Return" | "End" {
+  return kind === "absent" ? "Return" : "End";
 }
 
 /** "YYYY-MM-DDTHH:MM" → its date and "HH:MM" ("" parts when empty). */

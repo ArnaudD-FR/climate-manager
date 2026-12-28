@@ -130,7 +130,7 @@ never pile up and no trigger is lost. Each run is `_async_evaluate_once()`:
 ```text
 1. now = dt_util.now(); rebuild domain objects if fingerprint changed
    (or an entity left out of the graph has appeared)
-1b. prune the presence periods whose return has passed (saved)
+1b. prune the presence periods that have ended (saved)
 2. ctx = EvalContext(now, hass, period_temperatures,
                      presence_periods)                  # per-cycle cache
 3. for person in persons: await person.evaluate(ctx)   # fills presence cache
@@ -163,12 +163,12 @@ tab.
 ```
 
 Bounds are local times in the HA time zone (like the time programs), start
-included, end (the return) excluded. Two periods sharing a person (everyone
-shares all) may not overlap (`validate_presence_periods`).
+included, end excluded. Two periods sharing a person (everyone shares all) may
+not overlap (`validate_presence_periods`).
 
 - **Persons** (presence zones): `Person.evaluate` checks the periods before the
   mode, whatever the mode (`active_presence_period`); the log reads
-  `reason=absent_period` / `present_period`. At the return the usual mode takes
+  `reason=absent_period` / `present_period`. When it ends the usual mode takes
   over.
 - **Household** (a period without `person_ids`): it also drives the Time program
   zones — `ZoneModeTimeProgram` pushes the absence's setback while away, and the
