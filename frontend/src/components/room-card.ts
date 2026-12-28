@@ -585,7 +585,8 @@ export class RoomCard extends LitElement {
    * out when it sits on the same device as a plotted TRV: the TRV already
    * draws that temperature (current temperature).
    */
-  private _historyEntityIds(): string[] {
+  /** Entities of the card's graph (temperatures), or all for the HA page. */
+  private _historyEntityIds(all = false): string[] {
     const s = this.roomStatus;
     const mappings = this.panelConfig?.matter_mappings ?? {};
     const paired = new Set(Object.values(mappings).flat());
@@ -601,6 +602,7 @@ export class RoomCard extends LitElement {
     )
       ? null
       : s?.temperature_entity_id;
+    if (!all) return validEntityIds([temperature, ...trvs]);
     return validEntityIds([
       s?.period_entity_id,
       temperature,
@@ -650,7 +652,7 @@ export class RoomCard extends LitElement {
       <div class="history-header">
         <div
           class="section-label"
-          title="Period, temperature, humidity, pre-heat and TRV history"
+          title="Room temperature, valve temperature and target"
         >
           History
         </div>
@@ -670,7 +672,10 @@ export class RoomCard extends LitElement {
           .label=${"Open in the HA history page"}
           @click=${() => {
             // Built on click: the range ends now, not at the last render.
-            const path = historyPath(ids, this._historyHours);
+            const path = historyPath(
+              this._historyEntityIds(true),
+              this._historyHours,
+            );
             if (path) navigateTo(path);
           }}
           ><ha-icon icon="mdi:open-in-new"></ha-icon
