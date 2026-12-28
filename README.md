@@ -431,8 +431,8 @@ the period badge to see that room's period history.
 
 Expanding a room card also shows a **History** graph of the room's temperatures:
 the room sensor, and each valve's temperature and target. Pick the time range (6
-hours to 7 days) next to it. The button beside it opens the HA history page,
-with the period, humidity and pre-heat values too.
+hours to 7 days) next to it, for every room of the page. The button beside it
+opens the HA history page, with the period, humidity and pre-heat values too.
 
 ---
 

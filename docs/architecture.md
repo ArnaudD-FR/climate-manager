@@ -751,10 +751,11 @@ Native entities exist so the HA recorder historises zone modes and periods
   rules as `TRVGroup`: an entity with paired Matter valves is shown as those
   valves; a paired Matter valve is not shown on its own). It is created lazily
   on expand and dropped on collapse (no history subscriptions for collapsed
-  cards); the time range (6 h – 7 days) is kept in `localStorage`; the "open in
-  History" link starts at the same range (`start_date`) and adds the room
-  period, humidity and learned pre-heat sensors. Without card helpers (docs
-  harness) only that link is shown.
+  cards). The time range (6 h – 7 days) is one for all room cards
+  (`history-range.ts`): a new choice reaches them at once and is kept in
+  `localStorage`; the "open in History" link starts at the same range
+  (`start_date`) and adds the room period, humidity and learned pre-heat
+  sensors. Without card helpers (docs harness) only that link is shown.
 
 ---
 

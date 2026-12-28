@@ -36,34 +36,19 @@ import {
   type LovelaceCard,
 } from "../ha-nav.js";
 import { scrollCardIntoView } from "../panel-route.js";
+import {
+  HISTORY_HOURS,
+  historyHours,
+  onHistoryHours,
+  setHistoryHours,
+} from "../history-range.js";
 import { haEntityAdd, haItemChip, haNumber, haSelect } from "../ha-controls.js";
-
-/** History graph durations offered in the card (hours). */
-const HISTORY_HOURS: Array<[number, string]> = [
-  [6, "6 h"],
-  [24, "24 h"],
-  [72, "3 days"],
-  [168, "7 days"],
-];
-const HISTORY_HOURS_KEY = "climate-manager-history-hours";
 
 /** Zone select value of the Default Zone (rooms without zone_id). */
 const DEFAULT_ZONE_VALUE = "default";
-const DEFAULT_HISTORY_HOURS = 24;
 const ANTICIPATION_HINT =
   "Boost released when the target is this close at the current speed;" +
   " tuned on the overshoot";
-
-/** Stored history duration (shared by all room cards), or the default. */
-function loadHistoryHours(): number {
-  try {
-    const hours = Number(localStorage.getItem(HISTORY_HOURS_KEY));
-    if (HISTORY_HOURS.some(([h]) => h === hours)) return hours;
-  } catch {
-    // storage unavailable (private window, blocked site data)
-  }
-  return DEFAULT_HISTORY_HOURS;
-}
 
 export class RoomCard extends LitElement {
   @property({ type: String }) roomId!: string;
@@ -91,13 +76,23 @@ export class RoomCard extends LitElement {
   @state() private _dragType: "matter" | "parent" | null = null;
   /** Native history-graph card, created lazily while expanded. */
   @state() private _historyCard: LovelaceCard | null = null;
-  @state() private _historyHours = loadHistoryHours();
+  @state() private _historyHours = historyHours();
+  private _stopHistoryHours?: () => void;
   /** Entities + duration the current history card was built for. */
   private _historyKey = "";
 
   connectedCallback() {
     super.connectedCallback();
     this._expanded = false;
+    this._historyHours = historyHours();
+    this._stopHistoryHours = onHistoryHours((hours) => {
+      this._historyHours = hours;
+    });
+  }
+
+  disconnectedCallback() {
+    this._stopHistoryHours?.();
+    super.disconnectedCallback();
   }
 
   willUpdate(changedProperties: PropertyValues) {
@@ -636,15 +631,6 @@ export class RoomCard extends LitElement {
     this._historyKey = "";
   }
 
-  private _onHistoryHoursChange(hours: number) {
-    this._historyHours = hours;
-    try {
-      localStorage.setItem(HISTORY_HOURS_KEY, String(hours));
-    } catch {
-      // storage unavailable — keep the choice for this session only
-    }
-  }
-
   private _renderHistorySection() {
     const ids = this._historyEntityIds();
     if (!ids.length) return nothing;
@@ -663,7 +649,7 @@ export class RoomCard extends LitElement {
             value: String(hours),
             label,
           })),
-          (hours) => this._onHistoryHoursChange(Number(hours)),
+          (hours) => setHistoryHours(Number(hours)),
           { cls: "history-hours" },
         )}
         <ha-icon-button
