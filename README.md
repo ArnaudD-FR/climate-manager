@@ -253,35 +253,63 @@ and Frost protection at night.
 The **Active period** of a zone, on the Overview, is the one of its weekly
 program; what each room applies is on the **Rooms** tab.
 
-**Presence & absence periods** (Overview tab) cover dates the weekly schedule
-cannot know about. Add a period with its **Type** (Absence or Presence), its
-**Start** and its **Return** (absence) or **End** (presence):
+### Presence & absence periods
 
-- For its dates the period overrides the presence mode of the persons it covers,
-  whatever their mode; when it ends the usual mode takes over.
-- Pick the **Persons** it covers, or leave **Everyone**. The person selection is
+Periods, on the **Overview** tab, cover the dates the weekly schedules cannot
+know about: holidays, a business trip, a day off. Each has a **Type** (Absence
+or Presence), a **Start** and a **Return** (absence) or **End** (presence).
+
+- It covers the chosen **Persons**, or **Everyone**. The person selection is
   offered once a zone is in _Time program & presences_; otherwise a period
   covers everyone.
-- A period for **Everyone** also applies to the _Time program_ zones. An
-  **Absence** holds every room at its **Setback** while the house is empty. A
-  **Presence** heats them as for someone at home: from the first Normal/Comfort
-  period of the day to the end of the last one, gaps filled. A period for some
-  persons leaves these zones on their program.
-- The **Setback** of a household absence is **Reduced** or **Frost protection**.
-  The editor proposes Frost protection when the absence lasts more than 2 days,
-  and Reduced otherwise; either can be chosen. A person's own absence always
-  gives Reduced. Neither is ever warmer than a program in Frost protection.
-- Pre-heat aims at an absence's return: rooms with a max lead time are warm when
-  the household walks in. Coming back from a household absence is a bigger rise,
-  so a room may start up to 12 hours ahead, beyond its **Max lead time**, and 12
-  hours ahead while its heating rate is still learned. Walls cooled during the
-  absence slow the rise, so the lead from the learned rate gets a 50 % margin
-  instead of 10 %. Coming back from Frost protection teaches the room no rate.
-- While a period runs its row reads **In progress**, followed by **Pre-heating
-  for the return** and the rooms warming up once pre-heat has started.
+- For its dates it overrides the presence mode of the persons it covers,
+  whatever that mode; when it ends the usual mode takes over.
 - Two periods covering the same person cannot overlap. One may start when
   another ends. The editor lists the periods in conflict and disables **Save**.
-  Ended periods disappear on their own.
+- While a period runs its row reads **In progress**. Ended periods disappear on
+  their own.
+
+An absence for **Everyone** also has a **Setback**, **Reduced** or **Frost
+protection**: the editor proposes Frost protection when the absence lasts more
+than 2 days, and Reduced otherwise; either can be chosen. A setback is never
+warmer than a program in Frost protection. Off zones stay off.
+
+#### In a Time program zone
+
+These zones have no associated persons, so only a period for **Everyone**
+applies to them.
+
+| Period                  | Effect on the rooms                                                                            |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| Absence, **Everyone**   | Held at the **Setback** while the house is empty                                               |
+| Presence, **Everyone**  | Heated from the first Normal/Comfort period of the day to the end of the last one, gaps filled |
+| Any, for chosen persons | None: the zone follows its program                                                             |
+
+#### In a Time program & presences zone
+
+A period changes who is home; each room then follows the
+[presence rules](#presence--scheduling) with the persons associated with it.
+
+| Period                   | Effect on the rooms                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------- |
+| Absence, chosen persons  | They count as away: a room holds Reduced unless another of its persons is home      |
+| Presence, chosen persons | They count as home: their rooms are heated as for anyone at home                    |
+| Absence, **Everyone**    | Every room holds Reduced, or, with a Frost protection **Setback**, Frost protection |
+| Presence, **Everyone**   | Every room with an associated person is heated as with someone at home              |
+
+#### Pre-heat for the return
+
+In both kinds of zone, rooms with a **Max lead time** are warm when the persons
+come back from an absence:
+
+- Coming back from a household absence is a bigger rise, so a room may start up
+  to 12 hours ahead, beyond its **Max lead time**, and 12 hours ahead while its
+  heating rate is still learned.
+- Walls cooled during the absence slow the rise, so the lead from the learned
+  rate gets a 50 % margin instead of 10 %. Coming back from Frost protection
+  teaches the room no rate.
+- The period's row then reads **Pre-heating for the return**, followed by the
+  rooms warming up.
 
 See the [Family holiday](docs/use-cases/family-holiday/) use case.
 
@@ -458,7 +486,7 @@ No YAML editing required.
 </picture>
 
 - Presence & absence periods: dated absences or presences, for everyone or some
-  persons (see [Presence & scheduling](#presence--scheduling))
+  persons (see [Presence & absence periods](#presence--absence-periods))
 - Period temperatures (Normal, Comfort, Reduced, Frost Protection)
 - Boiler: entity to control, its heating / stopped modes (climate entity) and
   minimum on / off times. The boiler heats while at least one room needs heat,
