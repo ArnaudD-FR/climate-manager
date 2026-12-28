@@ -78,7 +78,7 @@ heat a zone outside its scheduled Normal/Comfort window.
 
 The **Home** zone heats Normal 06:30–09:00, eases to Reduced through the work
 day, returns to Normal 17:00–22:00 on weekdays, and holds Comfort 08:00–23:00 at
-weekends; Frost protection fills the rest.
+weekends; the program says Frost protection the rest of the time.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
@@ -88,7 +88,8 @@ weekends; Frost protection fills the rest.
 </picture>
 
 The **Office** zone is Comfort only 08:00–18:00 on weekdays and Frost protection
-all weekend.
+all weekend. In this mode the rooms hold Reduced, not Frost protection, outside
+the Normal/Comfort periods.
 
 ## What happens
 
@@ -101,11 +102,11 @@ is open for both zones.
   <source media="(prefers-color-scheme: dark)"
           srcset="screenshots/dark/overview-present.png">
   <img src="screenshots/light/overview-present.png"
-       alt="Overview, Noah present, Office Comfort, Home Normal">
+       alt="Overview, Noah present, Office in Comfort, Home in Reduced">
 </picture>
 
-The Overview shows two zone rows (Home at **Normal**, Office at **Comfort**)
-with Noah present (green dot).
+The Overview shows two zone rows with their program's period (Home at
+**Reduced**, Office at **Comfort**) and Noah present (green dot).
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
@@ -115,22 +116,25 @@ with Noah present (green dot).
 </picture>
 
 Home Office shows **Comfort · 22°C** (Office badge); Bedroom and Living Room
-show **Normal · 20°C** (Home badge). Each room is **1/1** present.
+show **Normal · 20°C** (Home badge), the midday Reduced gap being filled while
+Noah is home. Each room is **1/1** present.
 
-### When a meeting is active (Wednesday 14:30)
+### When a meeting is active (Wednesday 14:15)
 
 Noah is in the "Team sync" meeting (14:00–15:00), so the Calendar marks him away
 and the presence gate closes for every room, regardless of which zone it is in.
+From 14:30, the **Wake-up advance** counts him as present again, although the
+meeting runs until 15:00.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
           srcset="screenshots/dark/overview-away.png">
   <img src="screenshots/light/overview-away.png"
-       alt="Overview, Noah absent, both zones Reduced">
+       alt="Overview, Noah absent, Office in Comfort, Home in Reduced">
 </picture>
 
-The Overview now shows Noah absent (grey dot) and both zones fell back to
-**Reduced**.
+The Overview now shows Noah absent (grey dot). The zone rows still show each
+program's period, Reduced for Home and Comfort for Office.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"

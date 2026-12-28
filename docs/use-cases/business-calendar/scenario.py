@@ -51,7 +51,7 @@ def _week(weekday, weekend):
 # mode (Absent during events) Noah's presence is computed from his work
 # calendar vs. the current time: outside any meeting he counts as home, during
 # a meeting he counts as away. The single "Team sync" event runs 14:00–15:00,
-# so 10:30 is a working-from-home morning (present) and 14:30 is mid-meeting
+# so 10:30 is a working-from-home morning (present) and 14:15 is mid-meeting
 # (away). The away TRV temperatures are cosmetic.
 _AWAY = {
     "person.noah": {"state": "not_home"},
@@ -74,9 +74,9 @@ SCENARIO = {
         },
         {
             "id": "away",
-            "now": "2026-06-03T14:30:00+00:00",
+            "now": "2026-06-03T14:15:00+00:00",
             "caption": (
-                "Wednesday 14:30 — Noah is in the 'Team sync' meeting, so the "
+                "Wednesday 14:15 — Noah is in the 'Team sync' meeting, so the "
                 "Calendar marks him away and every presence-gated room sets "
                 "back to Reduced."
             ),
