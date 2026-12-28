@@ -109,7 +109,8 @@ a room to appear in the panel, two conditions must be met:
   follows the room temperature sensor (Tado X supported)
 - **Local control of cloud valves**: Pair Matter valves with a cloud room
   thermostat (Tado X) so that setpoints reach them locally
-- **TRV control**: Works with any HA `climate` entity; no brand-specific APIs
+- **TRV control**: Works with any HA `climate` entity meeting the
+  [thermostat requirements](#thermostat-requirements); no brand-specific APIs
 - **Boiler control**: Optionally switch a boiler (`climate`, `switch` or
   `input_boolean`) on while at least one room needs heat (a Normal, Comfort or
   Pre-heat period, a valve calling for heat, or a room 0.5 °C below its
@@ -559,7 +560,20 @@ every room and condition.
 ## Requirements
 
 - Home Assistant 2026.12 or later
-- Smart thermostat(s) exposed as HA `climate` entities
+- Radiator thermostats exposed as HA `climate` entities (see
+  [Thermostat requirements](#thermostat-requirements))
+
+### Thermostat requirements
+
+| A valve's `climate` entity       | Needed?  | Used for                                                                                               |
+| -------------------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `heat` mode                      | Required | Every setpoint is applied in this mode                                                                 |
+| A single target temperature      | Required | `climate.set_temperature`; high / low ranges are not supported                                         |
+| `max_temp` of 45 °C at most      | Required | Entities above are taken for boilers or heat pumps and left alone                                      |
+| `current_temperature`            | Advised  | Room temperature when the area has no temperature sensor                                               |
+| `off` mode                       | Optional | An Off zone switches the valve off, else it sets the Frost protection temperature                      |
+| `hvac_action`                    | Optional | Boiler demand from the valve itself; without a recent one, the [0.5 °C rule](#global-settings) applies |
+| A supported brand (Tado X today) | Optional | Sensor alignment, through the Tado X cloud integration                                                 |
 
 ---
 
