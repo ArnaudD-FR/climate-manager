@@ -466,6 +466,19 @@ async def test_off_valve_still_holds_frost_protection(hass, freezer):
     assert len(calls.on) == 1
 
 
+async def test_heating_valve_counts_in_an_off_zone(hass, freezer):
+    """A valve calling for heat fires the boiler, even in an Off zone."""
+    freezer.move_to(_utc("06:00"))
+    _trv(hass, current=19.0, hvac_action="heating")
+    hass.states.async_set(SWITCH, "off")
+    _, coordinator, calls = await _setup(
+        hass, _config(_switch_boiler(), zone_mode=MODE_OFF)
+    )
+    await _tick(hass, freezer, coordinator, "06:00")
+    assert coordinator.boiler.demand_reasons == {"a": ["valve"]}
+    assert len(calls.on) == 1
+
+
 async def test_room_without_temperature_has_no_setpoint_demand(hass, freezer):
     """No room sensor and no TRV temperature: only the period counts."""
     freezer.move_to(_utc("06:00"))

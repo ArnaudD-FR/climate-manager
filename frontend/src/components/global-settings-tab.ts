@@ -777,9 +777,10 @@ export class GlobalSettingsTab extends LitElement {
         </div>
         <div class="card-content">
           <p class="hint">
-            Heats while a room is in Normal, Comfort or Pre-heat, or its valve
-            calls for heat (without recent valve data: 0.5 °C below its
-            setpoint); off otherwise.
+            Heats while a room is in Normal, Comfort or Pre-heat, or a valve
+            calls for heat, whatever the zone's mode, even Off. Without recent
+            valve data, a room 0.5 °C below its setpoint asks too. Off
+            otherwise.
           </p>
           <div class="option-row">
             <span class="option-label">Boiler entity</span>

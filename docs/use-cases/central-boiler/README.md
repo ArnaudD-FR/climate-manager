@@ -36,8 +36,9 @@ On the Overview, the **Boiler** card holds the settings.
 | Minimum off time | 10 min |
 
 The boiler heats while at least one room is in **Normal**, **Comfort** or
-**Pre-heat**, or its valve calls for heat. Without recent valve data, a room 0.5
-°C below its setpoint asks for heat. The minimum times avoid short cycles.
+**Pre-heat**, or a valve calls for heat, whatever its zone's mode, even **Off**.
+Without recent valve data, a room 0.5 °C below its setpoint asks for heat. The
+minimum times avoid short cycles.
 
 ### Presence configuration
 
