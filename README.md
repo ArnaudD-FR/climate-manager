@@ -299,15 +299,18 @@ A period changes who is home; each room then follows the
 
 #### Pre-heat for the return
 
-In both kinds of zone, rooms with a **Max lead time** are warm when the persons
-come back from an absence:
+With [pre-heat](#pre-heat) turned on for a zone, of either kind, its rooms start
+heating before the end of an absence, so that they are already warm when people
+get home.
 
-- Coming back from a household absence is a bigger rise, so a room may start up
-  to 12 hours ahead, beyond its **Max lead time**, and 12 hours ahead while its
-  heating rate is still learned.
-- Walls cooled during the absence slow the rise, so the lead from the learned
-  rate gets a 50 % margin instead of 10 %. Coming back from Frost protection
-  teaches the room no rate.
+How early a room may start is normally capped by its **Max lead time**, a
+per-room setting (240 minutes by default). After an absence of **Everyone**, the
+house has more to catch up:
+
+- A room may start up to 12 hours ahead, even if its cap is shorter. It starts
+  the full 12 hours ahead as long as it has not learned how fast it heats.
+- Once it has, it keeps a wider safety margin than usual (50 % more time instead
+  of 10 %), because cold walls slow the warm-up.
 - The period's row then reads **Pre-heating for the return**, followed by the
   rooms warming up.
 
