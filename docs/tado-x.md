@@ -1,8 +1,9 @@
 # Tado X: technical choices
 
 Climate Manager drives any `climate` entity. Tado X is the one model with
-dedicated support, because its valves can be reached two ways that do not offer
-the same things. This page says which path is used for what, and why.
+dedicated support, for one reason: **over Matter, Tado X valves do not expose
+everything.** Their heating state and temperature offset are missing, and only
+the Tado cloud provides them. This page says which path is used for what.
 
 ## Expected integration
 
@@ -21,8 +22,9 @@ The local side is Home Assistant's own Matter integration.
 | Cloud  | `tado_x` (below) | One `climate` entity per Tado room | Heating state, temperature offset, open window, battery | Polled, within a daily API quota |
 | Matter | `matter` (in HA) | One `climate` entity per valve     | Local setpoints, temperature readings in under a minute | No heating state, no offset      |
 
-Neither is enough alone, so Climate Manager combines them: **commands go local,
-and what only the cloud knows is read from the cloud.**
+Matter would be the natural choice: local and fast. Because it leaves out the
+heating state and the offset, Climate Manager combines both: **commands go
+local, and what Matter does not expose goes through the cloud.**
 
 ## Setpoints go over Matter
 
@@ -49,7 +51,7 @@ The cloud entity reports `hvac_action: heating` while its heating power is above
   sensor, so that the rule works for any brand.
 - A report is used while it is less than 20 minutes old. **Poll `tado_x` more
   often than that**, or the demand falls back, between polls, to the
-  [0.5 °C rule](../README.md#global-settings) on the room temperature.
+  [0.5 °C rule](../README.md#rooms-and-zones) on the room temperature.
 - Without a valve report at all, the same rule applies: the boiler still works
   with Matter alone.
 
