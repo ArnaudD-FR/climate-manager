@@ -1,14 +1,25 @@
 # Climate Manager
 
-A Home Assistant custom integration that manages home climate controls through
-smart radiator thermostats (TRVs). It provides zone-based heating modes, weekday
-time programs, per-room zone assignment, and person presence tracking, all
-configurable through a full Lovelace dashboard panel.
+**Stop turning valves. Start managing your home's climate.**
 
-> **Core value:** Every room is always at the right temperature at the right
-> time, without manual intervention, driven by schedules and who is actually
-> home. Everything is configured from the dashboard panel: no YAML editing, no
-> blueprints.
+Climate Manager is a Home Assistant integration that looks after the comfort of
+your whole house. Tell it how you live, once: your rooms, your week, who sleeps
+and works where. It then decides what each room needs and when, and drives your
+radiator thermostats and your boiler for you.
+
+- **Warm when you are there, frugal when you are not.** Heating follows your
+  weekly programs and who is actually home: timetables, calendars or presence
+  tracking.
+- **Ready before you arrive.** Pre-heat learns how fast each room warms up and
+  starts just early enough, for an ordinary morning or the way back from
+  holiday.
+- **The whole house as one.** Group rooms into zones, announce an absence in a
+  few clicks, and let the boiler run only while a room needs heat.
+- **No tinkering.** Everything happens in one dashboard panel: no YAML, no
+  blueprints, no automations to maintain.
+
+You no longer set temperatures radiator by radiator. You decide how your home
+should feel; Climate Manager takes care of the rest.
 
 ---
 
