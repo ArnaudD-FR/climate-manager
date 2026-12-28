@@ -27,11 +27,6 @@ _BADMINTON_DAY = [
     {"start": "18:00", "state": "calendar", "calendar_id": "badminton"},
     {"start": "23:00", "state": "present"},
 ]
-_SAM_DAY = [
-    {"start": "00:00", "state": "present"},
-    {"start": "08:00", "state": "absent"},
-    {"start": "18:00", "state": "present"},
-]
 
 
 def _week(weekday, weekend):
@@ -42,9 +37,7 @@ def _week(weekday, weekend):
 
 
 _ROOMS = {
-    "living_room": "Living Room",
     "study": "Study",
-    "bedroom": "Bedroom",
 }
 
 _DAY_OFF = {
@@ -114,7 +107,9 @@ SCENARIO = {
             "person.maya": {
                 "mode": "scheduled",
                 "schedule_type": "single",
-                "room_ids": ["living_room", "study", "bedroom"],
+                "room_ids": [
+                    "study",
+                ],
                 "schedule": {
                     "mon": _HOME,
                     "tue": _OFFICE_DAY,
@@ -138,18 +133,14 @@ SCENARIO = {
                     },
                 },
             },
-            "person.sam": {
-                "mode": "scheduled",
-                "schedule_type": "single",
-                "room_ids": ["living_room", "bedroom"],
-                "schedule": _week(_SAM_DAY, _HOME),
-            },
         },
         "presence_periods": [_DAY_OFF],
         "climate_entities": [f"climate.{area}_trv" for area in _ROOMS],
     },
     "rooms": {area: [f"climate.{area}_trv"] for area in _ROOMS},
-    "humidity": {"living_room": 47, "study": 44, "bedroom": 53},
+    "humidity": {
+        "study": 44,
+    },
     "calendars": _events(*_office("2026-12-15")),
     "hass": {
         "states": {
@@ -166,10 +157,6 @@ SCENARIO = {
             "person.maya": {
                 "state": "home",
                 "attributes": {"friendly_name": "Maya"},
-            },
-            "person.sam": {
-                "state": "not_home",
-                "attributes": {"friendly_name": "Sam"},
             },
             "calendar.maya_office": {
                 "state": "off",

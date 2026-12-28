@@ -142,15 +142,18 @@ stored values. Do not write `time_program_presences`, `room_ids`, `zone_id`,
 | pre-heat        | Pre-heat / Max lead time / Pre-heating → XX.X°C                                                   |
 | dated periods   | Presence & absence periods / Absence / Presence / Start / Return / End / Everyone / Away / Home   |
 
-Each README is a conceptual showcase: persona intro, a Household layout table
-(Room | Zone | Floor | Heats when), a presence/schedule section, a "Rooms driven
-by …" section, and a Screenshots section embedding `overview.png`, `rooms.png`,
-`persons.png`, and each `schedule-<zone>.png` with one annotated sentence each.
-The zone-schedule annotation must state the **bounding rule**: the weekly time
-program sets the heating window, and presence only gates whether that schedule
-is followed — in a **Time program & presences** zone, a room never heats before
-the first scheduled Normal/Comfort period or after the last, present or not,
-except through pre-heat. 2-space indent, wrap at 80 columns.
+Each README answers one need, named in its title, and lets the reader reach the
+answer fast:
+
+- one or two sentences on the situation;
+- **Set it up**: only the settings this need calls for;
+- **Result**: only the screenshots that show it, one sentence each.
+
+No table of contents, household table or general rules: those belong in the root
+`README.md`, so link to it or to another use case instead of repeating them. The
+scenario follows the same rule: no person, room, zone or variant the page does
+not use. In a **Time program & presences** zone, say so, since it is what makes
+presence count. 2-space indent, wrap at 80 columns.
 
 Embed every screenshot as a `<picture>` so GitHub picks the viewer's theme:
 

@@ -10,8 +10,6 @@ records the status it computes — no hand-written status values.
 See docs/use-cases/AGENT.md for the authoring guide.
 """
 
-OFFICE_ZONE_ID = "zone-office-7f3a"
-
 # --- Zone weekly programs (period mode per time-of-day) --------------------
 _HOME_WEEKDAY = [
     {"start": "00:00", "mode": "frost_protection"},
@@ -24,14 +22,6 @@ _HOME_WEEKEND = [
     {"start": "00:00", "mode": "frost_protection"},
     {"start": "08:00", "mode": "comfort"},
     {"start": "23:00", "mode": "frost_protection"},
-]
-_OFFICE_WEEKDAY = [
-    {"start": "00:00", "mode": "frost_protection"},
-    {"start": "08:00", "mode": "comfort"},
-    {"start": "18:00", "mode": "frost_protection"},
-]
-_OFFICE_WEEKEND = [
-    {"start": "00:00", "mode": "frost_protection"},
 ]
 
 
@@ -56,7 +46,6 @@ def _week(weekday, weekend):
 _AWAY = {
     "person.noah": {"state": "not_home"},
     "climate.home_office_trv": {"attributes": {"current_temperature": 19.6}},
-    "climate.bedroom_trv": {"attributes": {"current_temperature": 18.4}},
     "climate.living_room_trv": {"attributes": {"current_temperature": 18.7}},
 }
 
@@ -68,8 +57,8 @@ SCENARIO = {
             "now": "2026-06-03T10:30:00+00:00",
             "caption": (
                 "Wednesday 10:30 — no meeting is active, so Noah counts as "
-                "working from home: the Office is at Comfort and the rest of "
-                "the house follows its schedule."
+                "working from home: the rooms follow "
+                "the schedule."
             ),
         },
         {
@@ -95,22 +84,15 @@ SCENARIO = {
             "mode": "time_program_presences",
             "time_program": _week(_HOME_WEEKDAY, _HOME_WEEKEND),
         },
-        "zones": {
-            OFFICE_ZONE_ID: {
-                "name": "Office",
-                "mode": "time_program_presences",
-                "time_program": _week(_OFFICE_WEEKDAY, _OFFICE_WEEKEND),
-            },
-        },
+        "zones": {},
         "rooms": {
-            "home_office": {"zone_id": OFFICE_ZONE_ID},
-            "bedroom": {},
+            "home_office": {},
             "living_room": {},
         },
         "persons": {
             "person.noah": {
                 "mode": "calendar",
-                "room_ids": ["home_office", "bedroom", "living_room"],
+                "room_ids": ["home_office", "living_room"],
                 "calendar_id": "work",
                 "calendars": {
                     "work": {
@@ -125,18 +107,16 @@ SCENARIO = {
         },
         "climate_entities": [
             "climate.home_office_trv",
-            "climate.bedroom_trv",
             "climate.living_room_trv",
         ],
     },
     # Discovery result: area_id -> climate entity_ids in that area.
     "rooms": {
         "home_office": ["climate.home_office_trv"],
-        "bedroom": ["climate.bedroom_trv"],
         "living_room": ["climate.living_room_trv"],
     },
     # Cosmetic humidity per room (the engine has no humidity sensor here).
-    "humidity": {"home_office": 43, "bedroom": 55, "living_room": 47},
+    "humidity": {"home_office": 43, "living_room": 47},
     # Calendar events for the pinned day. A single afternoon meeting, so the
     # morning (10:30) is free — Noah is home.
     "calendars": {
@@ -161,14 +141,6 @@ SCENARIO = {
                     "temperature": 22,
                 },
             },
-            "climate.bedroom_trv": {
-                "state": "heat",
-                "attributes": {
-                    "friendly_name": "Bedroom TRV",
-                    "current_temperature": 19.6,
-                    "temperature": 20,
-                },
-            },
             "climate.living_room_trv": {
                 "state": "heat",
                 "attributes": {
@@ -190,11 +162,6 @@ SCENARIO = {
             "home_office": {
                 "area_id": "home_office",
                 "name": "Home Office",
-                "floor_id": "first_floor",
-            },
-            "bedroom": {
-                "area_id": "bedroom",
-                "name": "Bedroom",
                 "floor_id": "first_floor",
             },
             "living_room": {

@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Central-boiler use-case scenario.
 
-One boiler for the whole house, driven by the rooms' demand, and a guest
-room in an Off zone. See docs/use-cases/AGENT.md for the authoring guide.
+One boiler for the whole house, driven by the rooms' demand.
+ See docs/use-cases/AGENT.md for the authoring guide.
 """
-
-GUEST_ZONE_ID = "zone-guest-2b9d"
 
 _WEEKDAY = [
     {"start": "00:00", "mode": "reduced"},
@@ -19,12 +17,6 @@ _WEEKEND = [
     {"start": "08:00", "mode": "normal"},
     {"start": "22:00", "mode": "reduced"},
 ]
-_WORKDAY = [
-    {"start": "00:00", "state": "present"},
-    {"start": "08:30", "state": "absent"},
-    {"start": "17:00", "state": "present"},
-]
-_ALL_DAY = [{"start": "00:00", "state": "present"}]
 
 
 def _week(weekday, weekend):
@@ -35,10 +27,8 @@ def _week(weekday, weekend):
 
 
 _ROOMS = {
-    "living_room": "Living Room",
     "bedroom": "Bedroom",
     "bathroom": "Bathroom",
-    "guest_room": "Guest Room",
 }
 
 
@@ -74,10 +64,8 @@ SCENARIO = {
             "states": {
                 **_trvs(
                     {
-                        "living_room": 17.4,
                         "bedroom": 16.8,
                         "bathroom": 15.2,
-                        "guest_room": 14.6,
                     }
                 ),
             },
@@ -89,10 +77,8 @@ SCENARIO = {
             "states": {
                 **_trvs(
                     {
-                        "living_room": 17.3,
                         "bedroom": 16.7,
                         "bathroom": 16.2,
-                        "guest_room": 14.5,
                     }
                 ),
                 "switch.boiler": _boiler("off"),
@@ -108,64 +94,39 @@ SCENARIO = {
         },
         "default_zone": {
             "name": "Home",
-            "mode": "time_program_presences",
+            "mode": "time_program",
             "time_program": _week(_WEEKDAY, _WEEKEND),
         },
-        "zones": {
-            GUEST_ZONE_ID: {
-                "name": "Guest",
-                "mode": "off",
-                "time_program": _week(_WEEKDAY, _WEEKEND),
-            },
-        },
+        "zones": {},
         "rooms": {
-            "living_room": {},
             "bedroom": {},
             "bathroom": {},
-            "guest_room": {"zone_id": GUEST_ZONE_ID},
         },
-        "persons": {
-            "person.lena": {
-                "mode": "scheduled",
-                "schedule_type": "single",
-                "room_ids": ["living_room", "bedroom", "bathroom"],
-                "schedule": _week(_WORKDAY, _ALL_DAY),
-            },
-        },
+        "persons": {},
         "boiler": {"entity_id": "switch.boiler"},
         "boiler_candidates": ["switch.boiler"],
         "climate_entities": [f"climate.{area}_trv" for area in _ROOMS],
     },
     "rooms": {area: [f"climate.{area}_trv"] for area in _ROOMS},
     "humidity": {
-        "living_room": 46,
         "bedroom": 52,
         "bathroom": 61,
-        "guest_room": 55,
     },
     "hass": {
         "states": {
             **_trvs(
                 {
-                    "living_room": 18.6,
                     "bedroom": 17.9,
                     "bathroom": 17.5,
-                    "guest_room": 14.8,
                 }
             ),
-            "person.lena": {
-                "state": "home",
-                "attributes": {"friendly_name": "Lena"},
-            },
             "switch.boiler": _boiler("on"),
         },
         "areas": {
             area: {
                 "area_id": area,
                 "name": name,
-                "floor_id": (
-                    "ground_floor" if area == "living_room" else "first_floor"
-                ),
+                "floor_id": ("first_floor"),
             }
             for area, name in _ROOMS.items()
         },

@@ -10,8 +10,6 @@ the status it computes — no hand-written status values.
 See docs/use-cases/AGENT.md for the authoring guide.
 """
 
-ZONE_ID = "zone-upstairs-9b2c"
-
 # --- Zone weekly programs (period mode per time-of-day) --------------------
 _DOWNSTAIRS_WD = [
     {"start": "00:00", "mode": "frost_protection"},
@@ -28,20 +26,6 @@ _DOWNSTAIRS_WE = [
     {"start": "23:00", "mode": "frost_protection"},
 ]
 
-_UPSTAIRS_WD = [
-    {"start": "00:00", "mode": "frost_protection"},
-    {"start": "06:30", "mode": "normal"},
-    {"start": "09:00", "mode": "reduced"},
-    {"start": "17:00", "mode": "normal"},
-    {"start": "22:00", "mode": "frost_protection"},
-]
-_UPSTAIRS_WE = [
-    {"start": "00:00", "mode": "frost_protection"},
-    {"start": "08:00", "mode": "normal"},
-    {"start": "10:00", "mode": "comfort"},
-    {"start": "23:00", "mode": "frost_protection"},
-]
-
 
 def _week(weekday, weekend):
     return {
@@ -55,20 +39,14 @@ def _week(weekday, weekend):
     }
 
 
-# Both variants are pinned to the SAME moment — Wednesday 14:00, when both
-# zones' raw schedule period is its midday Reduced dip (Downstairs 09:30–18:00,
-# Upstairs 09:00–17:00). The only thing that changes is whether HA reports Marc
-# home. This isolates the presence gate AND the gap-fill rule: at 14:00 Marc is
-# *within* the day's occupied window (between the morning and evening Normal
-# periods), so when he is home every room is held at the preceding Normal
-# temperature even though the schedule itself says Reduced. When he is on shift,
-# the same rooms sit at Reduced. The coordinator computes both.
+# Both variants are pinned to the same moment, Wednesday 14:00, in the
+# program's Reduced dip between two Normal periods. Only whether HA reports
+# Marc home changes: home, the rooms are held at Normal; away, at Reduced.
 _AWAY = {
     "person.marc": {"state": "not_home"},
     "device_tracker.marc_phone": {"state": "not_home"},
     "climate.bedroom_trv": {"attributes": {"current_temperature": 17.6}},
     "climate.living_room_trv": {"attributes": {"current_temperature": 18.0}},
-    "climate.kitchen_trv": {"attributes": {"current_temperature": 18.3}},
 }
 
 SCENARIO = {
@@ -103,24 +81,14 @@ SCENARIO = {
         },
         # Ground floor is the Default Zone — presence-driven (Downstairs).
         "default_zone": {
-            "name": "Downstairs",
+            "name": "Home",
             "mode": "time_program_presences",
             "time_program": _week(_DOWNSTAIRS_WD, _DOWNSTAIRS_WE),
         },
-        # First floor is a custom presence-driven zone (Upstairs).
-        "zones": {
-            ZONE_ID: {
-                "name": "Upstairs",
-                "mode": "time_program_presences",
-                "time_program": _week(_UPSTAIRS_WD, _UPSTAIRS_WE),
-            },
-        },
-        # bedroom is on the first floor → Upstairs zone.
-        # living_room and kitchen are ground floor → Default (Downstairs).
+        "zones": {},
         "rooms": {
-            "bedroom": {"zone_id": ZONE_ID},
+            "bedroom": {},
             "living_room": {},
-            "kitchen": {},
         },
         "persons": {
             # HA home tracking mode — no schedule arrays.
@@ -128,26 +96,26 @@ SCENARIO = {
             # live presence as reported by HA.
             "person.marc": {
                 "mode": "ha",
-                "room_ids": ["bedroom", "living_room", "kitchen"],
+                "room_ids": [
+                    "bedroom",
+                    "living_room",
+                ],
             },
         },
         "climate_entities": [
             "climate.bedroom_trv",
             "climate.living_room_trv",
-            "climate.kitchen_trv",
         ],
     },
     # Discovery result: area_id → climate entity_ids in that area.
     "rooms": {
         "bedroom": ["climate.bedroom_trv"],
         "living_room": ["climate.living_room_trv"],
-        "kitchen": ["climate.kitchen_trv"],
     },
     # Cosmetic humidity per room (copied from old STATUS.rooms_status).
     "humidity": {
         "bedroom": 54,
         "living_room": 46,
-        "kitchen": 43,
     },
     # Home Assistant world the panel renders from.
     "hass": {
@@ -165,14 +133,6 @@ SCENARIO = {
                 "attributes": {
                     "friendly_name": "Living Room TRV",
                     "current_temperature": 20.5,
-                    "temperature": 20,
-                },
-            },
-            "climate.kitchen_trv": {
-                "state": "heat",
-                "attributes": {
-                    "friendly_name": "Kitchen TRV",
-                    "current_temperature": 21.1,
                     "temperature": 20,
                 },
             },
@@ -200,11 +160,6 @@ SCENARIO = {
             "living_room": {
                 "area_id": "living_room",
                 "name": "Living Room",
-                "floor_id": "ground_floor",
-            },
-            "kitchen": {
-                "area_id": "kitchen",
-                "name": "Kitchen",
                 "floor_id": "ground_floor",
             },
         },

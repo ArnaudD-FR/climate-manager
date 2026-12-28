@@ -69,17 +69,6 @@ _LENA_WE = [
     {"start": "00:00", "state": "present"},
 ]
 
-# Two variants of the same configuration show the presence gate. In
-# "Scheduled" mode presence comes from Lena's per-day schedule + the current
-# time, so the contrast is two moments on her heaviest day (Wednesday, absent
-# 08:00–18:00): home in the evening (rooms follow the schedule) vs. in lectures
-# midday (rooms set back to Reduced). The away TRV temperatures are cosmetic.
-_AWAY = {
-    "person.lena": {"state": "not_home"},
-    "climate.bedroom_trv": {"attributes": {"current_temperature": 17.8}},
-    "climate.study_trv": {"attributes": {"current_temperature": 18.1}},
-    "climate.living_room_trv": {"attributes": {"current_temperature": 18.4}},
-}
 
 SCENARIO = {
     "slug": "student-mixed-schedule",
@@ -92,15 +81,6 @@ SCENARIO = {
                 "(classes ended at 18:00), so every room follows the "
                 "schedule (Normal)."
             ),
-        },
-        {
-            "id": "away",
-            "now": "2026-06-03T12:00:00+00:00",
-            "caption": (
-                "Wednesday 12:00 — Lena is in lectures, so the presence gate "
-                "sets every room back to Reduced."
-            ),
-            "states": _AWAY,
         },
     ],
     "config": {
@@ -120,7 +100,6 @@ SCENARIO = {
         "zones": {},
         "rooms": {
             "bedroom": {},
-            "study": {},
             "living_room": {},
         },
         "persons": {
@@ -129,7 +108,7 @@ SCENARIO = {
                 "schedule_type": "single",
                 # Lena assigned to all rooms — every room is gated by her
                 # class-hour absences.
-                "room_ids": ["bedroom", "study", "living_room"],
+                "room_ids": ["bedroom", "living_room"],
                 "schedule": {
                     "mon": _LENA_MON,
                     "tue": _LENA_TUE,
@@ -143,20 +122,17 @@ SCENARIO = {
         },
         "climate_entities": [
             "climate.bedroom_trv",
-            "climate.study_trv",
             "climate.living_room_trv",
         ],
     },
     # Discovery result: area_id → climate entity_ids in that area.
     "rooms": {
         "bedroom": ["climate.bedroom_trv"],
-        "study": ["climate.study_trv"],
         "living_room": ["climate.living_room_trv"],
     },
     # Cosmetic humidity per room (copied from old STATUS.rooms_status).
     "humidity": {
         "bedroom": 56,
-        "study": 48,
         "living_room": 45,
     },
     # Home Assistant world the panel renders from.
@@ -167,14 +143,6 @@ SCENARIO = {
                 "attributes": {
                     "friendly_name": "Bedroom TRV",
                     "current_temperature": 20.1,
-                    "temperature": 20,
-                },
-            },
-            "climate.study_trv": {
-                "state": "heat",
-                "attributes": {
-                    "friendly_name": "Study TRV",
-                    "current_temperature": 19.5,
                     "temperature": 20,
                 },
             },
@@ -195,11 +163,6 @@ SCENARIO = {
             "bedroom": {
                 "area_id": "bedroom",
                 "name": "Bedroom",
-                "floor_id": "first_floor",
-            },
-            "study": {
-                "area_id": "study",
-                "name": "Study",
                 "floor_id": "first_floor",
             },
             "living_room": {

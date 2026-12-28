@@ -56,9 +56,7 @@ _EMMA_WE = [
 # computes each result — the away TRV temperatures below are cosmetic only.
 _AWAY_TRVS = {
     "climate.living_room_trv": {"attributes": {"current_temperature": 18.2}},
-    "climate.kitchen_trv": {"attributes": {"current_temperature": 18.6}},
     "climate.bedroom_trv": {"attributes": {"current_temperature": 17.9}},
-    "climate.home_office_trv": {"attributes": {"current_temperature": 18.1}},
     "person.emma": {"state": "not_home"},
 }
 
@@ -100,9 +98,7 @@ SCENARIO = {
         "zones": {},
         "rooms": {
             "living_room": {},
-            "kitchen": {},
             "bedroom": {},
-            "home_office": {},
         },
         "persons": {
             "person.emma": {
@@ -112,33 +108,25 @@ SCENARIO = {
                 # presence, so the zone sets back during her work hours.
                 "room_ids": [
                     "bedroom",
-                    "home_office",
                     "living_room",
-                    "kitchen",
                 ],
                 "schedule": _week(_EMMA_WD, _EMMA_WE),
             },
         },
         "climate_entities": [
             "climate.living_room_trv",
-            "climate.kitchen_trv",
             "climate.bedroom_trv",
-            "climate.home_office_trv",
         ],
     },
     # Discovery result: area_id → climate entity_ids in that area.
     "rooms": {
         "living_room": ["climate.living_room_trv"],
-        "kitchen": ["climate.kitchen_trv"],
         "bedroom": ["climate.bedroom_trv"],
-        "home_office": ["climate.home_office_trv"],
     },
     # Cosmetic humidity per room (copied from old STATUS.rooms_status).
     "humidity": {
         "living_room": 46,
-        "kitchen": 52,
         "bedroom": 54,
-        "home_office": 49,
     },
     # Home Assistant world the panel renders from.
     "hass": {
@@ -151,27 +139,11 @@ SCENARIO = {
                     "temperature": 20,
                 },
             },
-            "climate.kitchen_trv": {
-                "state": "heat",
-                "attributes": {
-                    "friendly_name": "Kitchen TRV",
-                    "current_temperature": 21.1,
-                    "temperature": 20,
-                },
-            },
             "climate.bedroom_trv": {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Bedroom TRV",
                     "current_temperature": 19.8,
-                    "temperature": 20,
-                },
-            },
-            "climate.home_office_trv": {
-                "state": "heat",
-                "attributes": {
-                    "friendly_name": "Home Office TRV",
-                    "current_temperature": 20.2,
                     "temperature": 20,
                 },
             },
@@ -186,19 +158,9 @@ SCENARIO = {
                 "name": "Living Room",
                 "floor_id": "ground_floor",
             },
-            "kitchen": {
-                "area_id": "kitchen",
-                "name": "Kitchen",
-                "floor_id": "ground_floor",
-            },
             "bedroom": {
                 "area_id": "bedroom",
                 "name": "Bedroom",
-                "floor_id": "first_floor",
-            },
-            "home_office": {
-                "area_id": "home_office",
-                "name": "Home Office",
                 "floor_id": "first_floor",
             },
         },
