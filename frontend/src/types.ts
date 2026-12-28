@@ -143,6 +143,8 @@ export interface ClimateConfig {
    * Sparse — absent key means no mapping for that room.
    */
   matter_mappings?: Record<string, string[]>;
+  /** Pre-heat cap before the return from an absence; absent = 12 h. */
+  preheat_return_max_lead_minutes?: number;
   /** Controlled boiler; absent = no boiler control (sparse config). */
   boiler?: BoilerConfig;
   /** Dated presence / absence periods; ended ones are pruned. */

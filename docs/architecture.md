@@ -35,7 +35,7 @@ endpoints are used.
    [HA entities](#ha-entities)) and register the per-cycle `async_sync_devices`
    listener
 7. Register minute-polling scheduler via `async_track_time_interval`
-8. Register 22 WebSocket commands via `cm_ws.async_register_commands`
+8. Register 23 WebSocket commands via `cm_ws.async_register_commands`
 9. Serve `www/` directory as static path (`cache_headers=False`)
 10. Register sidebar panel via `panel_custom.async_register_panel`
 11. Register entity/device registry listeners for live room re-discovery
@@ -288,22 +288,23 @@ capped by the max lead), or longer when the slowest sample so far needs it
 (`learning_rate`: the salon, 230 min/°C with 2 samples, started 120 min ahead
 and was 18 min late on 2026-10-26). **Return from an absence** (the next
 occupied time follows the active household absence,
-`schedule.household_absence_at`): the max lead widens to
-`PREHEAT_RETURN_MAX_LEAD_MINUTES` (720 min), whatever the setback, the learning
-lead is that cap too (start early rather than late for an 8–15 °C rise: three
-bedrooms still learning would have started 120 min before a week's absence at 12
-°C ended, 2026-11-07), the margin is `PREHEAT_RETURN_LEAD_MARGIN` (+50 % instead
-of +10 %: per °C a big rise is slower than the small ones the rate is learned
-from, cold walls; that evening wc and salle d'eau took ~27 min/°C against ~17
-learned, and rooms started 9 h ahead still missed 20 °C, the boiler flow at ~48
-°C), and the run names the period (`return_period`). From Frost protection the
-run, marked `frost_return`, records no sample: such a rise does not represent
-the everyday ones. The run lives in `Room._preheat_in_progress` (`start_time`,
-`start_temp`, `target_temp`, `until`, `converged`, `measuring`, `boosted`,
-`released`, `readings`, `max_lead`, `return_period`, `frost_return`). Until
-`until`, `Room.apply_setpoint` keeps the upcoming setpoint whenever it is warmer
-than the zone's scheduled one, and the room period is `preheat` (room period
-sensor state, panel badge, history timeline). Reaching the target
+`schedule.household_absence_at`): the max lead is the setting
+`preheat_return_max_lead_minutes` (`PREHEAT_RETURN_MAX_LEAD_MINUTES`, 720 min,
+when absent; the room's own max lead does not apply), whatever the setback, the
+learning lead is that cap too (start early rather than late for an 8–15 °C rise:
+three bedrooms still learning would have started 120 min before a week's absence
+at 12 °C ended, 2026-11-07), the margin is `PREHEAT_RETURN_LEAD_MARGIN` (+50 %
+instead of +10 %: per °C a big rise is slower than the small ones the rate is
+learned from, cold walls; that evening wc and salle d'eau took ~27 min/°C
+against ~17 learned, and rooms started 9 h ahead still missed 20 °C, the boiler
+flow at ~48 °C), and the run names the period (`return_period`). From Frost
+protection the run, marked `frost_return`, records no sample: such a rise does
+not represent the everyday ones. The run lives in `Room._preheat_in_progress`
+(`start_time`, `start_temp`, `target_temp`, `until`, `converged`, `measuring`,
+`boosted`, `released`, `readings`, `max_lead`, `return_period`, `frost_return`).
+Until `until`, `Room.apply_setpoint` keeps the upcoming setpoint whenever it is
+warmer than the zone's scheduled one, and the room period is `preheat` (room
+period sensor state, panel badge, history timeline). Reaching the target
 (`room_temp ≥ target − PREHEAT_CONVERGENCE_THRESHOLD`) records one sample but
 keeps holding until `until`. Not reached by `until`: the run switches to
 **measuring** (no hold; the zone setpoint is already the target) and records the
@@ -667,7 +668,7 @@ These are pure helpers; the per-mode dispatch lives in `person.py`'s
 
 ### WebSocket API — `websocket.py`
 
-22 commands registered under `climate_manager/` prefix. All handlers access
+23 commands registered under `climate_manager/` prefix. All handlers access
 state via the config-entry closure (never `hass.data[DOMAIN]`).
 
 **Write pattern**: mutate `runtime_config` → `store.async_save()` →
@@ -690,6 +691,7 @@ were removed in Phases 14–15.
 | Alignment | `set_alignment_config`                                                                                                               |
 | Boiler    | `set_boiler_config` (`entity_id` null clears; climate hvac modes validated against the entity)                                       |
 | Presence  | `set_presence_period` (no `period_id` creates; whole list validated), `delete_presence_period`                                       |
+| Pre-heat  | `set_preheat_return` (max lead before the return from an absence of everyone, 60–2880 min)                                           |
 | Matter    | `set_matter_mapping`, `suggest_matter_mappings`                                                                                      |
 | Push      | `subscribe_status`                                                                                                                   |
 

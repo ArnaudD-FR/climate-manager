@@ -1410,6 +1410,29 @@ async def test_ws_set_person_config_revert_preserves_week_schedules(
 # ---------------------------------------------------------------------------
 
 
+async def test_ws_set_preheat_return(hass, hass_ws_client):
+    """The cap after an absence is persisted; out of range is refused."""
+    entry = await _setup_entry(hass)
+    client = await hass_ws_client()
+
+    await client.send_json_auto_id(
+        {"type": f"{DOMAIN}/set_preheat_return", "max_lead_minutes": 360}
+    )
+    assert (await client.receive_json())["success"] is True
+    config = entry.runtime_data.runtime_config
+    assert config["preheat_return_max_lead_minutes"] == 360
+
+    for minutes in (0, 2941):
+        await client.send_json_auto_id(
+            {
+                "type": f"{DOMAIN}/set_preheat_return",
+                "max_lead_minutes": minutes,
+            }
+        )
+        assert (await client.receive_json())["success"] is False
+    assert config["preheat_return_max_lead_minutes"] == 360
+
+
 async def test_ws_set_alignment_config_enabled_true(hass, hass_ws_client):
     """set_alignment_config {enabled: true} persists alignment_enabled=True.
 

@@ -307,8 +307,9 @@ How early a room may start is normally capped by its **Max lead time**, a
 per-room setting (240 minutes by default). After an absence of **Everyone**, the
 house has more to catch up:
 
-- A room may start up to 12 hours ahead, even if its cap is shorter. It starts
-  the full 12 hours ahead as long as it has not learned how fast it heats.
+- A room starts at most **Max pre-heat before a return** ahead: a setting of the
+  periods card, 12 hours by default, from 1 to 48.
+- It starts that far ahead as long as it has not learned how fast it heats.
 - Once it has, it keeps a wider safety margin than usual (50 % more time instead
   of 10 %), because cold walls slow the warm-up.
 - The period's row then reads **Pre-heating for the return**, followed by the
@@ -489,7 +490,8 @@ No YAML editing required.
 </picture>
 
 - Presence & absence periods: dated absences or presences, for everyone or some
-  persons (see [Presence & absence periods](#presence--absence-periods))
+  persons, and **Max pre-heat before a return** (see
+  [Presence & absence periods](#presence--absence-periods))
 - Period temperatures (Normal, Comfort, Reduced, Frost Protection)
 - Boiler: entity to control, its heating / stopped modes (climate entity) and
   minimum on / off times. The boiler heats while at least one room needs heat,

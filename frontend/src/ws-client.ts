@@ -224,6 +224,14 @@ export class WsClient {
       .then((r) => r.mappings);
   }
 
+  /** How early pre-heat may start before the return from an absence. */
+  setPreheatReturn(maxLeadMinutes: number): Promise<{ success: boolean }> {
+    return this.hass.connection.sendMessagePromise<{ success: boolean }>({
+      type: "climate_manager/set_preheat_return",
+      max_lead_minutes: maxLeadMinutes,
+    });
+  }
+
   /** Enable or disable TRV offset auto-alignment globally. */
   setAlignmentConfig(enabled: boolean): Promise<{ success: boolean }> {
     return this.hass.connection.sendMessagePromise<{ success: boolean }>({

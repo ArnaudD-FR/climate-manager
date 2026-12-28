@@ -2023,6 +2023,8 @@ async def _preheat_room(
     now,
     current=18.0,
     rates=(),
+    room_config=None,
+    settings=None,
 ):
     """Run one pre-heat pass for a bedroom (18 °C), pre-heat enabled."""
     from custom_components.climate_manager.coordinator import (
@@ -2047,11 +2049,12 @@ async def _preheat_room(
     config = _make_preheat_config(
         global_mode=zone_mode,
         persons_config=persons,
-        rooms_config={"bedroom": {}},
+        rooms_config={"bedroom": room_config or {}},
         default_zone_preheat_enabled=True,
     )
     config["default_zone"]["time_program"] = program
     config["presence_periods"] = periods
+    config.update(settings or {})
     data = _make_mock_data(
         runtime_config=config,
         rooms={"bedroom": ["climate.bedroom_trv"]},
@@ -2247,6 +2250,30 @@ async def test_reduced_return_lead_goes_beyond_the_room_max_lead(hass, freezer):
     assert room.preheat_return_period() == "trip"
     assert run["frost_return"] is False
     assert room._run_sample(run, _dt(2026, 6, 3, 18, 0), False, "x")
+
+
+@pytest.mark.parametrize("room_lead", [60, 1000])
+async def test_return_cap_is_the_setting_not_the_room_max_lead(
+    hass, freezer, room_lead
+):
+    """After an absence of everyone the configured cap applies alone,
+    whether the room's Max lead time is below or above it."""
+    room = await _preheat_room(
+        hass,
+        freezer,
+        zone_mode=MODE_TIME_PROGRAM,
+        program=_ALL_NORMAL,
+        persons={},
+        periods=[_trip("2026-06-03T18:30")],
+        now=_dt(2026, 6, 3, 13, 0),
+        current=6.0,
+        room_config={"preheat_max_lead_minutes": room_lead},
+        settings={"preheat_return_max_lead_minutes": 360},
+    )
+
+    assert room._preheat_lead == 360
+    assert room._preheat_active is True
+    assert room._preheat_in_progress["max_lead"] == 360
 
 
 async def test_scheduled_increase_names_no_return_period(hass, freezer):

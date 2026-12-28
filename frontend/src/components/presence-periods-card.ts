@@ -18,7 +18,7 @@ import { property, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
 
 import { chipStyles } from "../shared-styles.js";
-import { haButton, haSelect } from "../ha-controls.js";
+import { haButton, haNumber, haSelect } from "../ha-controls.js";
 import {
   covers,
   currentAndUpcoming,
@@ -93,6 +93,12 @@ export class PresencePeriodsCard extends LitElement {
         padding: 16px;
       }
 
+      .preheat-return {
+        margin-top: 16px;
+      }
+      .preheat-return .hint {
+        margin: 4px 0 0;
+      }
       .hint {
         margin: 0 0 12px;
         font-size: 13px;
@@ -384,6 +390,35 @@ export class PresencePeriodsCard extends LitElement {
     }
   }
 
+  private async _savePreheatReturn(hours: number) {
+    try {
+      await this.ws.setPreheatReturn(Math.round(hours * 60));
+      await this.panel.reloadConfig();
+      this.panel.showToast("Saved", false);
+    } catch (err) {
+      this.panel.showToast(`Save failed: ${this._message(err)}`, true);
+    }
+  }
+
+  private _renderPreheatReturn() {
+    const minutes = this.config?.preheat_return_max_lead_minutes ?? 720;
+    return html`
+      <div class="preheat-return">
+        ${haNumber(
+          this.hass,
+          minutes / 60,
+          { min: 1, max: 48, step: 1, unit: "h" },
+          (hours) => void this._savePreheatReturn(hours),
+          { label: "Max pre-heat before a return" },
+        )}
+        <p class="hint">
+          After an absence of everyone, rooms with pre-heat start heating this
+          long before the end at the earliest.
+        </p>
+      </div>
+    `;
+  }
+
   private _renderPersons(draft: PeriodDraft) {
     const all = this._personIds();
     return html`
@@ -603,6 +638,7 @@ export class PresencePeriodsCard extends LitElement {
             : haButton("Add period", () => this._onAdd(), {
                 appearance: "accent",
               })}
+          ${this._renderPreheatReturn()}
         </div>
       </ha-card>
     `;

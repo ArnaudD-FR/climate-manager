@@ -32,6 +32,8 @@ Registers 20 WebSocket commands for the panel ↔ backend protocol:
   pairings (read-only, no mutation)
 - set_boiler_config: sets or clears the controlled boiler (climate, switch
   or input_boolean) and its min on/off durations
+- set_preheat_return: sets how early pre-heat may start before the return
+  from an absence of everyone
 - set_presence_period: creates (no id) or replaces (id) a dated presence /
   absence period (an absence of everyone may carry its setback: Reduced or
   Frost protection); the whole list is validated (bounds, overlaps) first
@@ -104,6 +106,7 @@ from .const import (
     PERIOD_FROST_PROTECTION,
     PERIOD_NORMAL,
     PERIOD_REDUCED,
+    PREHEAT_RETURN_LEAD_RANGE,
     VALID_MODES,
     VALID_ABSENCE_SETBACKS,
     VALID_PRESENCE_PERIOD_KINDS,
@@ -176,6 +179,9 @@ def async_register_commands(
     )
     websocket_api.async_register_command(
         hass, _make_ws_reset_zone_time_program(entry)
+    )
+    websocket_api.async_register_command(
+        hass, _make_ws_set_preheat_return(entry)
     )
     websocket_api.async_register_command(
         hass, _make_ws_set_alignment_config(entry)
@@ -1131,6 +1137,46 @@ def _make_ws_subscribe_status(entry: ClimateManagerConfigEntry):
 # ---------------------------------------------------------------------------
 # Alignment config command (Plan 09-03, CALIB-01)
 # ---------------------------------------------------------------------------
+
+
+def _make_ws_set_preheat_return(entry: ClimateManagerConfigEntry):
+    """Factory: create set_preheat_return handler."""
+
+    low, high = PREHEAT_RETURN_LEAD_RANGE
+
+    @websocket_api.websocket_command(
+        {
+            vol.Required("type"): f"{DOMAIN}/set_preheat_return",
+            vol.Required("max_lead_minutes"): vol.All(
+                int, vol.Range(min=low, max=high)
+            ),
+        }
+    )
+    @websocket_api.async_response
+    async def ws_set_preheat_return(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict,
+    ) -> None:
+        """Persist the pre-heat cap before the return from an absence."""
+        config = entry.runtime_data.runtime_config
+        old_value = config.get("preheat_return_max_lead_minutes")
+        config["preheat_return_max_lead_minutes"] = msg["max_lead_minutes"]
+        try:
+            await entry.runtime_data.store.async_save(config)
+        except Exception as exc:  # noqa: BLE001
+            if old_value is None:
+                config.pop("preheat_return_max_lead_minutes", None)
+            else:
+                config["preheat_return_max_lead_minutes"] = old_value
+            connection.send_error(
+                msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
+            )
+            return
+        connection.send_result(msg["id"], {"success": True})
+        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
+
+    return ws_set_preheat_return
 
 
 def _make_ws_set_alignment_config(entry: ClimateManagerConfigEntry):

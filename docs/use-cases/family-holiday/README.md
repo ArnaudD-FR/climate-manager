@@ -78,8 +78,8 @@ the return**, followed by the rooms warming up for 17:00.
 - The editor proposed Frost protection because the absence lasts more than 2
   days; a shorter one gets Reduced, and either can be chosen.
 - Pre-heat aims at the **Return**. Coming back from a household absence is a
-  bigger rise, so a room may start up to 12 hours ahead, beyond its **Max lead
-  time**.
+  bigger rise, so a room may start up to 12 hours ahead (**Max pre-heat before a
+  return** on the card).
 - After the return the weekly schedules take over again, and the ended period
   disappears from the card on its own.
 

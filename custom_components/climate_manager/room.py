@@ -623,9 +623,9 @@ class Room:
            increase). Lead = learned rate (min/°C) × gap to the upcoming
            setpoint × (1 + margin), bounded [min lead, max lead]; max lead
            while learning. Pushes the upcoming setpoint at once. For the
-           return from a household absence, the max lead is at least
-           PREHEAT_RETURN_MAX_LEAD_MINUTES, the learning lead is that cap
-           and the margin PREHEAT_RETURN_LEAD_MARGIN; from Frost protection,
+           return from a household absence, the max lead is the setting
+           preheat_return_max_lead_minutes (not the room's), the learning
+           lead is that cap and the margin PREHEAT_RETURN_LEAD_MARGIN; from Frost protection,
            the run records no sample.
         2. HOLD: until the occupied time, apply_setpoint keeps the upcoming
            setpoint, so the zone schedule never undoes the pre-heat. The
@@ -816,7 +816,10 @@ class Room:
             and absence_setback(absence) == PERIOD_FROST_PROTECTION
         )
         max_lead = (
-            max(preheat_max_lead, PREHEAT_RETURN_MAX_LEAD_MINUTES)
+            config.get(
+                "preheat_return_max_lead_minutes",
+                PREHEAT_RETURN_MAX_LEAD_MINUTES,
+            )
             if absence_return
             else preheat_max_lead
         )

@@ -102,6 +102,8 @@ PREHEAT_LEARNING_LEAD_MINUTES: int = 120
 # Reduced, ~15 °C from Frost protection, walls cold too); also the lead while
 # learning then.
 PREHEAT_RETURN_MAX_LEAD_MINUTES: int = 720
+# Bounds of the setting "preheat_return_max_lead_minutes" (absent = above).
+PREHEAT_RETURN_LEAD_RANGE: tuple[int, int] = (60, 2880)
 # Min samples before the learned heating rate replaces the learning lead
 PREHEAT_DEFAULT_SAMPLE_COUNT_THRESHOLD: int = 3
 # Samples kept per room; the learned rate is their median (D-08)
