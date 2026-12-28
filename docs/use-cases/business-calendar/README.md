@@ -49,9 +49,8 @@ window.
 | Gap handling    | Absent all day (first to last event) |
 | Wake-up advance | 30 minutes                           |
 
-The **Wake-up advance** of 30 minutes shifts Noah's calendar-derived presence to
-begin 30 minutes before the **first calendar event of the day**, so his rooms
-are warm before his first meeting. It is not a return-home mechanism.
+The **Wake-up advance** of 30 minutes counts Noah as present 30 minutes before
+he is due back (the end of the away window), so his rooms are warm on return.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"

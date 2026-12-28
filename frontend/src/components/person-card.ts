@@ -867,8 +867,8 @@ export class PersonCard extends LitElement {
                         )}
                       </div>
                       <p class="schedule-hint">
-                        Minutes to start heating before your first calendar
-                        event of the day.
+                        When events mean away, count as present this many
+                        minutes before they end, so rooms are warm on return.
                       </p>
                     `
                   : ""}

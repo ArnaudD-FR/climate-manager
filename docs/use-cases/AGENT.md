@@ -109,8 +109,8 @@ in UTC and reason about the schedules in UTC.
   event of the day. In a plain **Time program** zone rooms pre-heat on schedule
   with no person needed; in a **Time program & presences** zone pre-heat is
   gated by the assigned person (it runs ahead of their next arrival).
-- **Wake-up advance** (Calendar mode): presence begins N minutes before the
-  day's **first** calendar event — not an evening-return mechanism.
+- **Wake-up advance** (Calendar mode): when events mean away, the person counts
+  as present N minutes before the away window ends, so rooms are warm on return.
 
 ## Presence modes (panel labels)
 
