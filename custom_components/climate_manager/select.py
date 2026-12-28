@@ -23,6 +23,7 @@ from .entity import (
     async_add_entities_for_ids,
     zone_config,
     zone_device_info,
+    zone_entity_id,
     zone_mode_unique_id,
 )
 
@@ -63,6 +64,9 @@ class ZoneModeSelect(ClimateManagerEntity, SelectEntity):
         self._attr_unique_id = zone_mode_unique_id(entry.entry_id, zone_id)
         self._attr_device_info = zone_device_info(
             entry.runtime_data.runtime_config, zone_id
+        )
+        self.entity_id = zone_entity_id(
+            "select", entry.runtime_data.runtime_config, zone_id, "mode"
         )
 
     @property

@@ -11,20 +11,30 @@ Design decisions:
   HA only records a new state row when the value actually changes.
 - Device identifiers: (DOMAIN, "zone_<zone_id>") / (DOMAIN, "room_<area_id>")
   / (DOMAIN, "boiler"). zone_id="default" is the Default Zone.
+- Entity ids are namespaced, climate_manager_zone_<zone>_<key> and
+  climate_manager_room_<area>_<key>, so that they collide neither with
+  other integrations nor between a zone and a room of the same name. A
+  zone keeps its ids when renamed (usual HA behaviour).
 - Zone/room deletion is handled once, at device level, by
   async_sync_devices: removing a device removes its entities.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import area_registry as ar, device_registry as dr
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import slugify
 
 from .const import DOMAIN
 
@@ -75,6 +85,47 @@ def room_name(hass: HomeAssistant, area_id: str) -> str:
     """Return the HA area name for a room (falls back to area_id)."""
     area = ar.async_get(hass).async_get_area(area_id)
     return area.name if area is not None else area_id
+
+
+def zone_entity_id(platform: str, config: dict, zone_id: str, key: str) -> str:
+    """entity_id of a zone entity."""
+    name = slugify(zone_name(config, zone_id))
+    return f"{platform}.{DOMAIN}_zone_{name}_{key}"
+
+
+def room_entity_id(platform: str, area_id: str, key: str) -> str:
+    """entity_id of a room entity."""
+    return f"{platform}.{DOMAIN}_room_{area_id}_{key}"
+
+
+@callback
+def async_migrate_entity_ids(
+    hass: HomeAssistant, entry: ClimateManagerConfigEntry, config: dict
+) -> None:
+    """Move entities still on a default id without namespace into it.
+
+    The history follows the entity. An id chosen by the user is kept.
+    """
+    reg = er.async_get(hass)
+    pattern = re.compile(
+        rf"{re.escape(entry.entry_id)}_(zone|room)_(.+?)_"
+        r"(mode|period|preheat_rate|preheat_anticipation)"
+    )
+    for item in er.async_entries_for_config_entry(reg, entry.entry_id):
+        match = pattern.fullmatch(item.unique_id)
+        if match is None:
+            continue
+        kind, ident, key = match.groups()
+        if kind == "zone":
+            old = f"{slugify(zone_name(config, ident))}_{key}"
+            new = zone_entity_id(item.domain, config, ident, key)
+        else:
+            old = f"{ident}_{key}"
+            new = room_entity_id(item.domain, ident, key)
+        # HA appends _2, _3… to a default id already taken.
+        default = rf"{item.domain}\.{re.escape(old)}(_\d+)?"
+        if re.fullmatch(default, item.entity_id) and reg.async_get(new) is None:
+            reg.async_update_entity(item.entity_id, new_entity_id=new)
 
 
 def zone_device_info(config: dict, zone_id: str) -> DeviceInfo:

@@ -159,7 +159,10 @@ async def test_preheat_setpoint_held_until_occupied_time(hass, freezer, caplog):
     )
     room = coordinator.rooms["a"]
     assert room._preheat_active
-    assert hass.states.get("sensor.a_period").state == PERIOD_PREHEAT
+    assert (
+        hass.states.get("sensor.climate_manager_room_a_period").state
+        == PERIOD_PREHEAT
+    )
     assert any(m.startswith("preheat | room=a") for m in caplog.messages)
 
     pushes_after_trigger = len(calls)
@@ -168,7 +171,10 @@ async def test_preheat_setpoint_held_until_occupied_time(hass, freezer, caplog):
             await _tick(hass, freezer, coordinator, calls, local, 17.5)
             == NORMAL
         )
-        assert hass.states.get("sensor.a_period").state == PERIOD_PREHEAT
+        assert (
+            hass.states.get("sensor.climate_manager_room_a_period").state
+            == PERIOD_PREHEAT
+        )
     assert len(calls) == pushes_after_trigger, "no 18 °C push in between"
 
     await _tick(hass, freezer, coordinator, calls, "07:00", 18.0)
@@ -176,7 +182,10 @@ async def test_preheat_setpoint_held_until_occupied_time(hass, freezer, caplog):
     # Not reached yet: the run keeps measuring, without holding.
     assert room._preheat_in_progress["measuring"]
     assert room.current_period == PERIOD_NORMAL
-    assert hass.states.get("sensor.a_period").state == PERIOD_NORMAL
+    assert (
+        hass.states.get("sensor.climate_manager_room_a_period").state
+        == PERIOD_NORMAL
+    )
 
 
 async def test_convergence_records_sample_and_keeps_holding(hass, freezer):

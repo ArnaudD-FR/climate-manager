@@ -450,14 +450,17 @@ Which path is used for what, and why:
 Climate Manager creates one device per zone and one per room (placed in the
 room's area) so that mode and period changes are recorded in the HA history:
 
-| Entity                          | Example                                       | State                                                                                       |
-| ------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Zone mode (`select`)            | `select.home_mode`                            | `off` / `time_program` / `time_program_presences` — can be changed here                     |
-| Zone period (`sensor`)          | `sensor.home_period`                          | Period of the zone time program (frost protection when Off)                                 |
-| Room period (`sensor`)          | `sensor.lounge_period`                        | Effective period of the room, after presence rules, or `preheat`                            |
-| Heating rate (`sensor`)         | `sensor.lounge_preheat_rate`                  | Learned minutes per °C (diagnostic, unknown while learning)                                 |
-| Anticipation (`sensor`)         | `sensor.lounge_preheat_anticipation`          | Learned minutes of pre-heat anticipation (diagnostic)                                       |
-| Boiler demand (`binary_sensor`) | `binary_sensor.climate_manager_boiler_demand` | On while a room needs heat; `rooms` lists them, `reasons` says why (boiler configured only) |
+| Entity                          | Example                                                   | State                                                                                       |
+| ------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Zone mode (`select`)            | `select.climate_manager_zone_home_mode`                   | `off` / `time_program` / `time_program_presences` — can be changed here                     |
+| Zone period (`sensor`)          | `sensor.climate_manager_zone_home_period`                 | Period of the zone time program (frost protection when Off)                                 |
+| Room period (`sensor`)          | `sensor.climate_manager_room_lounge_period`               | Effective period of the room, after presence rules, or `preheat`                            |
+| Heating rate (`sensor`)         | `sensor.climate_manager_room_lounge_preheat_rate`         | Learned minutes per °C (diagnostic, unknown while learning)                                 |
+| Anticipation (`sensor`)         | `sensor.climate_manager_room_lounge_preheat_anticipation` | Learned minutes of pre-heat anticipation (diagnostic)                                       |
+| Boiler demand (`binary_sensor`) | `binary_sensor.climate_manager_boiler_demand`             | On while a room needs heat; `rooms` lists them, `reasons` says why (boiler configured only) |
+
+Every entity id starts with `climate_manager_`, followed by `zone_` or `room_`
+and the name of the zone or room.
 
 Changing the zone mode from the select (dashboard, automation, voice assistant)
 is equivalent to changing it in the panel. Entities of a deleted zone are

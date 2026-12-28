@@ -707,14 +707,20 @@ Native entities exist so the HA recorder historises zone modes and periods
 (history graphs, logbook, automations). Platform modules: `binary_sensor.py`,
 `select.py`, `sensor.py`; shared base and device helpers in `entity.py`.
 
-| Entity                                                    | Device             | unique_id                                     | State                                          |
-| --------------------------------------------------------- | ------------------ | --------------------------------------------- | ---------------------------------------------- |
-| `select.<zone>_mode`                                      | zone               | `<entry>_zone_<zone_id>_mode`                 | zone mode, read from `runtime_config`          |
-| `sensor.<zone>_period` (enum)                             | zone               | `<entry>_zone_<zone_id>_period`               | `Zone.current_period` (schedule period)        |
-| `sensor.<area_id>_period` (enum)                          | room (in its area) | `<entry>_room_<area_id>_period`               | `Room.current_period` (presence-resolved)      |
-| `sensor.<area_id>_preheat_rate` (diagnostic, min/°C)      | room (in its area) | `<entry>_room_<area_id>_preheat_rate`         | `Room.learned_rate()` (unknown while learning) |
-| `sensor.<area_id>_preheat_anticipation` (diagnostic, min) | room (in its area) | `<entry>_room_<area_id>_preheat_anticipation` | `Room.anticipation()` (learned)                |
-| `binary_sensor.climate_manager_boiler_demand` (on / off)  | boiler             | `<entry>_boiler_demand`                       | on while a room needs heat; `rooms`, `reasons` |
+| Entity                                                                         | Device             | unique_id                                     | State                                          |
+| ------------------------------------------------------------------------------ | ------------------ | --------------------------------------------- | ---------------------------------------------- |
+| `select.climate_manager_zone_<zone>_mode`                                      | zone               | `<entry>_zone_<zone_id>_mode`                 | zone mode, read from `runtime_config`          |
+| `sensor.climate_manager_zone_<zone>_period` (enum)                             | zone               | `<entry>_zone_<zone_id>_period`               | `Zone.current_period` (schedule period)        |
+| `sensor.climate_manager_room_<area_id>_period` (enum)                          | room (in its area) | `<entry>_room_<area_id>_period`               | `Room.current_period` (presence-resolved)      |
+| `sensor.climate_manager_room_<area_id>_preheat_rate` (diagnostic, min/°C)      | room (in its area) | `<entry>_room_<area_id>_preheat_rate`         | `Room.learned_rate()` (unknown while learning) |
+| `sensor.climate_manager_room_<area_id>_preheat_anticipation` (diagnostic, min) | room (in its area) | `<entry>_room_<area_id>_preheat_anticipation` | `Room.anticipation()` (learned)                |
+| `binary_sensor.climate_manager_boiler_demand` (on / off)                       | boiler             | `<entry>_boiler_demand`                       | on while a room needs heat; `rooms`, `reasons` |
+
+Entity ids carry the integration and the kind (`climate_manager_zone_…`,
+`climate_manager_room_…`): they collide neither with other integrations nor
+between a zone and a room of the same name. A renamed zone keeps its ids.
+`entity.async_migrate_entity_ids` moves ids still on a default without the
+namespace, at setup; ids chosen by the user are kept.
 
 - **Devices**: one per zone (`(DOMAIN, "zone_<zone_id>")`, named after the zone,
   Default Zone = `zone_default`) and one per room (`(DOMAIN, "room_<area_id>")`,

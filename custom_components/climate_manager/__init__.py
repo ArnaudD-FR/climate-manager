@@ -60,7 +60,7 @@ from .discovery import (
     discover_room_sensors,
     discover_rooms,
 )
-from .entity import async_sync_devices
+from .entity import async_migrate_entity_ids, async_sync_devices
 from .preheat import PreheatStore, empty_preheat_data
 from .storage import ClimateManagerStore
 from .vendors import suggest_mappings
@@ -203,6 +203,7 @@ async def async_setup_entry(
     # HA entities: forwarded after the first evaluation so zone/room periods
     # are known when entities are added. Device sync runs once now (purges
     # zones deleted while HA was down) and after every evaluation.
+    async_migrate_entity_ids(hass, entry, entry.runtime_data.runtime_config)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_sync_devices(hass, entry)
     entry.async_on_unload(

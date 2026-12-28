@@ -26,6 +26,9 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
+from custom_components.climate_manager.entity import (
+    async_migrate_entity_ids,
+)
 from custom_components.climate_manager.const import (
     DOMAIN,
     MODE_OFF,
@@ -80,8 +83,8 @@ async def test_default_zone_entities_created(hass):
 
     select_id = _entity_id(hass, "select", entry, "zone_default_mode")
     sensor_id = _entity_id(hass, "sensor", entry, "zone_default_period")
-    assert select_id == "select.home_mode"
-    assert sensor_id == "sensor.home_period"
+    assert select_id == "select.climate_manager_zone_home_mode"
+    assert sensor_id == "sensor.climate_manager_zone_home_period"
 
     select_state = hass.states.get(select_id)
     assert select_state.state == MODE_TIME_PROGRAM
@@ -109,14 +112,20 @@ async def test_select_option_sets_zone_mode(hass):
     await hass.services.async_call(
         "select",
         "select_option",
-        {"entity_id": "select.home_mode", "option": MODE_OFF},
+        {
+            "entity_id": "select.climate_manager_zone_home_mode",
+            "option": MODE_OFF,
+        },
         blocking=True,
     )
     await hass.async_block_till_done()
 
     assert entry.runtime_data.runtime_config["default_zone"]["mode"] == MODE_OFF
-    assert hass.states.get("select.home_mode").state == MODE_OFF
-    assert hass.states.get("sensor.home_period").state == (
+    assert (
+        hass.states.get("select.climate_manager_zone_home_mode").state
+        == MODE_OFF
+    )
+    assert hass.states.get("sensor.climate_manager_zone_home_period").state == (
         PERIOD_FROST_PROTECTION
     )
 
@@ -137,12 +146,18 @@ async def test_select_option_save_failure_raises(hass):
         await hass.services.async_call(
             "select",
             "select_option",
-            {"entity_id": "select.home_mode", "option": MODE_OFF},
+            {
+                "entity_id": "select.climate_manager_zone_home_mode",
+                "option": MODE_OFF,
+            },
             blocking=True,
         )
     config = entry.runtime_data.runtime_config
     assert config["default_zone"]["mode"] == MODE_TIME_PROGRAM
-    assert hass.states.get("select.home_mode").state == MODE_TIME_PROGRAM
+    assert (
+        hass.states.get("select.climate_manager_zone_home_mode").state
+        == MODE_TIME_PROGRAM
+    )
 
 
 @pytest.mark.freeze_time(MONDAY_0830)
@@ -162,7 +177,7 @@ async def test_ws_set_zone_mode_updates_select(hass, hass_ws_client):
     assert msg["success"] is True
     await hass.async_block_till_done()
 
-    assert hass.states.get("select.home_mode").state == (
+    assert hass.states.get("select.climate_manager_zone_home_mode").state == (
         MODE_TIME_PROGRAM_PRESENCES
     )
 
@@ -183,8 +198,8 @@ async def test_zone_lifecycle_create_rename_delete(hass, hass_ws_client):
 
     select_id = _entity_id(hass, "select", entry, f"zone_{zone_id}_mode")
     sensor_id = _entity_id(hass, "sensor", entry, f"zone_{zone_id}_period")
-    assert select_id == "select.upstairs_mode"
-    assert sensor_id == "sensor.upstairs_period"
+    assert select_id == "select.climate_manager_zone_upstairs_mode"
+    assert sensor_id == "sensor.climate_manager_zone_upstairs_period"
     assert hass.states.get(select_id).state == MODE_TIME_PROGRAM
     assert hass.states.get(sensor_id).state == PERIOD_REDUCED
     assert _device(hass, entry, f"zone_{zone_id}").name == "Upstairs"
@@ -217,7 +232,10 @@ async def test_zone_lifecycle_create_rename_delete(hass, hass_ws_client):
     assert hass.states.get(select_id) is None
     assert hass.states.get(sensor_id) is None
     # Default Zone entities are untouched.
-    assert hass.states.get("select.home_mode").state == MODE_TIME_PROGRAM
+    assert (
+        hass.states.get("select.climate_manager_zone_home_mode").state
+        == MODE_TIME_PROGRAM
+    )
 
 
 @pytest.mark.freeze_time(MONDAY_0830)
@@ -257,13 +275,16 @@ async def test_room_period_sensors_in_presence_mode(hass):
 
     lounge_id = _entity_id(hass, "sensor", entry, "room_lounge_period")
     bedroom_id = _entity_id(hass, "sensor", entry, "room_bedroom_period")
-    assert lounge_id == "sensor.lounge_period"
-    assert bedroom_id == "sensor.bedroom_period"
+    assert lounge_id == "sensor.climate_manager_room_lounge_period"
+    assert bedroom_id == "sensor.climate_manager_room_bedroom_period"
     # Present person → Normal; empty room → Reduced (PERSON-09).
     assert hass.states.get(lounge_id).state == PERIOD_NORMAL
     assert hass.states.get(bedroom_id).state == PERIOD_REDUCED
     # Zone period is the schedule baseline, independent of room order.
-    assert hass.states.get("sensor.home_period").state == PERIOD_NORMAL
+    assert (
+        hass.states.get("sensor.climate_manager_zone_home_period").state
+        == PERIOD_NORMAL
+    )
 
     # Room devices are placed in their HA area.
     device = _device(hass, entry, "room_lounge")
@@ -320,8 +341,11 @@ async def test_room_preheat_parameter_sensors(hass):
     anticipation_id = _entity_id(
         hass, "sensor", entry, "room_lounge_preheat_anticipation"
     )
-    assert rate_id == "sensor.lounge_preheat_rate"
-    assert anticipation_id == "sensor.lounge_preheat_anticipation"
+    assert rate_id == "sensor.climate_manager_room_lounge_preheat_rate"
+    assert (
+        anticipation_id
+        == "sensor.climate_manager_room_lounge_preheat_anticipation"
+    )
     # Still learning: rate unknown; default anticipation.
     assert hass.states.get(rate_id).state == "unknown"
     assert float(hass.states.get(anticipation_id).state) == 10.0
@@ -353,13 +377,22 @@ async def test_room_preheat_parameter_sensors(hass):
 async def test_unload_makes_entities_unavailable(hass):
     """Unloading the entry unloads the select/sensor platforms."""
     entry = await _setup_entry(hass)
-    assert hass.states.get("select.home_mode").state == MODE_TIME_PROGRAM
+    assert (
+        hass.states.get("select.climate_manager_zone_home_mode").state
+        == MODE_TIME_PROGRAM
+    )
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert hass.states.get("select.home_mode").state == STATE_UNAVAILABLE
-    assert hass.states.get("sensor.home_period").state == STATE_UNAVAILABLE
+    assert (
+        hass.states.get("select.climate_manager_zone_home_mode").state
+        == STATE_UNAVAILABLE
+    )
+    assert (
+        hass.states.get("sensor.climate_manager_zone_home_period").state
+        == STATE_UNAVAILABLE
+    )
 
 
 @pytest.mark.freeze_time(MONDAY_0830)
@@ -385,15 +418,24 @@ async def test_status_exposes_entity_ids(hass, hass_ws_client):
         return msg["result"]
 
     status = await _get_status()
-    assert status["zones"]["default"]["mode_entity_id"] == "select.home_mode"
+    assert (
+        status["zones"]["default"]["mode_entity_id"]
+        == "select.climate_manager_zone_home_mode"
+    )
     assert status["zones"]["default"]["period_entity_id"] == (
-        "sensor.home_period"
+        "sensor.climate_manager_zone_home_period"
     )
     lounge = next(r for r in status["rooms_status"] if r["area_id"] == "lounge")
-    assert lounge["period_entity_id"] == "sensor.lounge_period"
-    assert lounge["preheat_rate_entity_id"] == "sensor.lounge_preheat_rate"
+    assert (
+        lounge["period_entity_id"]
+        == "sensor.climate_manager_room_lounge_period"
+    )
+    assert (
+        lounge["preheat_rate_entity_id"]
+        == "sensor.climate_manager_room_lounge_preheat_rate"
+    )
     assert lounge["preheat_anticipation_entity_id"] == (
-        "sensor.lounge_preheat_anticipation"
+        "sensor.climate_manager_room_lounge_preheat_anticipation"
     )
     assert lounge["temperature_entity_id"] is None
     assert lounge["humidity_entity_id"] is None
@@ -412,12 +454,13 @@ async def test_status_exposes_entity_ids(hass, hass_ws_client):
 
     # A user-renamed entity_id is followed (never guessed by the panel).
     entity_reg.async_update_entity(
-        "sensor.home_period", new_entity_id="sensor.house_period"
+        "sensor.climate_manager_zone_home_period",
+        new_entity_id="sensor.climate_manager_zone_house_period",
     )
     await hass.async_block_till_done()
     status = await _get_status()
     assert status["zones"]["default"]["period_entity_id"] == (
-        "sensor.house_period"
+        "sensor.climate_manager_zone_house_period"
     )
 
     # A new zone exposes its entity_ids once its entities are added.
@@ -428,13 +471,45 @@ async def test_status_exposes_entity_ids(hass, hass_ws_client):
     await hass.async_block_till_done()
     status = await _get_status()
     assert status["zones"][zone_id]["mode_entity_id"] == (
-        "select.upstairs_mode"
+        "select.climate_manager_zone_upstairs_mode"
     )
     assert status["zones"][zone_id]["period_entity_id"] == (
-        "sensor.upstairs_period"
+        "sensor.climate_manager_zone_upstairs_period"
     )
     assert entry.runtime_data.entry_id == entry.entry_id
 
 
 async def _async_noop(_config) -> None:
     """Stand-in for store.async_save."""
+
+
+async def test_pre_namespace_entity_ids_are_moved(hass):
+    """Default ids without the namespace are renamed; user ids are kept."""
+    area = ar.async_get(hass).async_create("Lounge")
+    reg = er.async_get(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    old = {
+        ("select", "zone_default_mode"): "home_mode",
+        # suffixed: it collided with another integration's entity
+        ("sensor", "zone_default_period"): "home_period_2",
+        ("sensor", f"room_{area.id}_period"): "my_lounge",
+        ("sensor", f"room_{area.id}_preheat_rate"): "lounge_preheat_rate",
+    }
+    for (platform, suffix), object_id in old.items():
+        reg.async_get_or_create(
+            platform,
+            DOMAIN,
+            f"{entry.entry_id}_{suffix}",
+            suggested_object_id=object_id,
+            config_entry=entry,
+        )
+
+    async_migrate_entity_ids(hass, entry, {"default_zone": {"name": "Home"}})
+
+    assert [_entity_id(hass, p, entry, s) for p, s in old] == [
+        "select.climate_manager_zone_home_mode",
+        "sensor.climate_manager_zone_home_period",
+        "sensor.my_lounge",
+        "sensor.climate_manager_room_lounge_preheat_rate",
+    ]
