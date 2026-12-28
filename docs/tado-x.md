@@ -86,8 +86,9 @@ one decimal):
   wrote and when.
 - A valve without a known device is not aligned: the service only takes one.
 
-The rules deciding when a gap is real are not specific to Tado; they are in
-[Architecture](architecture.md), under _Sensor alignment_.
+The rules deciding when a gap is real are not specific to Tado: see _Sensor
+alignment_ in [Architecture](architecture.md), and the comments of
+`alignment.py` for the detail.
 
 ## Not used
 
