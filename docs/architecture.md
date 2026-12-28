@@ -35,13 +35,13 @@ endpoints are used.
    [HA entities](#ha-entities)) and register the per-cycle `async_sync_devices`
    listener
 7. Register minute-polling scheduler via `async_track_time_interval`
-8. Register 21 WebSocket commands via `cm_ws.async_register_commands`
+8. Register 22 WebSocket commands via `cm_ws.async_register_commands`
 9. Serve `www/` directory as static path (`cache_headers=False`)
 10. Register sidebar panel via `panel_custom.async_register_panel`
 11. Register entity/device registry listeners for live room re-discovery
 
 `async_unload_entry` cancels the scheduler and registry listeners before
-unloading the `select` / `sensor` platforms.
+unloading the `binary_sensor` / `select` / `sensor` platforms.
 
 `ClimateManagerData` is a typed dataclass stored on `entry.runtime_data`. The
 global `hass.data` dict is never used.
@@ -661,7 +661,7 @@ These are pure helpers; the per-mode dispatch lives in `person.py`'s
 
 ### WebSocket API — `websocket.py`
 
-21 commands registered under `climate_manager/` prefix. All handlers access
+22 commands registered under `climate_manager/` prefix. All handlers access
 state via the config-entry closure (never `hass.data[DOMAIN]`).
 
 **Write pattern**: mutate `runtime_config` → `store.async_save()` →
@@ -788,13 +788,14 @@ Lit is bundled into `panel.js` — no dependency on HA's own Lit instance.
 | `ha-elements.ts`                               | Loads HA's lazy elements once at startup; reports the missing ones                                      |
 | `ha-controls.ts`                               | HA controls as template helpers: select / entity / number selectors, add pickers, chips, buttons        |
 | `calendars.ts`                                 | Pure helpers for calendar periods (tested)                                                              |
+| `boiler-candidates.ts`                         | Entities offered as the boiler (tested)                                                                 |
 | `ha-nav.ts`                                    | HA more-info / in-app navigation / History URL / history-graph card helpers                             |
 | `shared-styles.ts`                             | Shared CSS fragments (layout of chips, hints, section labels)                                           |
-| `components/rooms-tab.ts` + `room-card.ts`     | Per-room config and schedule editor                                                                     |
-| `components/zone-tab.ts`                       | Zone management (create/rename/delete/mode/schedule)                                                    |
+| `components/rooms-tab.ts` + `room-card.ts`     | Room cards: zone, persons, pre-heat, valve pairing, history graph                                       |
+| `components/zone-tab.ts`                       | Zone tabs: rename, delete, mode, weekly program, pre-heat, rooms                                        |
 | `components/persons-tab.ts` + `person-card.ts` | Person presence config and schedule editor                                                              |
 | `components/calendar-dialog.ts`                | Window creating or editing a calendar                                                                   |
-| `components/global-settings-tab.ts`            | Global mode, period temps, sensor alignment                                                             |
+| `components/global-settings-tab.ts`            | Overview tab: status, period temperatures, boiler, sensor alignment                                     |
 | `components/presence-periods-card.ts`          | Presence & absence periods card (Global tab); `presence-periods.ts` holds its pure helpers              |
 | `components/presence-mode.ts`                  | Presence mode selector widget                                                                           |
 | `components/time-bar.ts`                       | Interactive weekly schedule bar (drag to resize periods)                                                |
