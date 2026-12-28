@@ -212,7 +212,9 @@ customElements.define(
         }[type] || "var(--primary-color)";
       this.shadowRoot.innerHTML = `<div style="border-left:4px solid
         ${color};padding:8px 12px;margin:4px 0;font-size:14px;
-        background:rgba(0,0,0,0.03)"><slot></slot></div>`;
+        background:rgba(0,0,0,0.03)">${
+          this.title ? `<b>${this.title}</b>` : ""
+        }<slot></slot></div>`;
     }
   },
 );

@@ -865,7 +865,11 @@ def test_validate_presence_periods_rejects_overlap_with_everyone():
         ),
     ]
     ok, error = validate_presence_periods(periods)
-    assert not ok and "overlaps" in error
+    assert not ok
+    assert error == (
+        "the absence from 2026-11-05 08:00 to 2026-11-12 18:30 overlaps"
+        " the presence from 2026-11-06 08:00 to 2026-11-07 08:00"
+    )
 
 
 def test_validate_presence_periods_back_to_back_is_fine():

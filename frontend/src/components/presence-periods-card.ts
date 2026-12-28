@@ -26,6 +26,7 @@ import {
   hasPresenceZone,
   isLocalDateTime,
   joinLocal,
+  overlappingPeriods,
   periodEndLabel,
   periodStatus,
   SETBACK_LABELS,
@@ -246,6 +247,34 @@ export class PresencePeriodsCard extends LitElement {
     return period.person_ids.map((id) => this._personName(id)).join(", ");
   }
 
+  /** The saved periods the draft would collide with. */
+  private _conflicts(draft: PeriodDraft): PresencePeriod[] {
+    const personIds = hasPresenceZone(this.config)
+      ? selectionToPersonIds(draft.selected, this._personIds())
+      : undefined;
+    return overlappingPeriods(this.config.presence_periods, {
+      periodId: draft.periodId,
+      start: draft.start,
+      end: draft.end,
+      personIds,
+    });
+  }
+
+  private _renderConflicts(conflicts: PresencePeriod[]) {
+    const amPm = useAmPm(this.hass?.locale);
+    return html`
+      <ha-alert alert-type="error" title="Conflicts with another period">
+        ${conflicts.map(
+          (p) =>
+            html`<div>
+              ${this._kindLabel(p)}, ${formatPeriodDate(p.start, amPm)} →
+              ${formatPeriodDate(p.end, amPm)} (${this._who(p)})
+            </div>`,
+        )}
+      </ha-alert>
+    `;
+  }
+
   private _onAdd() {
     const now = new Date();
     this._draft = {
@@ -455,6 +484,7 @@ export class PresencePeriodsCard extends LitElement {
   private _renderEditor(draft: PeriodDraft) {
     const pickPersons = hasPresenceZone(this.config);
     const setback = this._setback(draft);
+    const conflicts = this._conflicts(draft);
     return html`
       <div class="editor">
         <div class="field">
@@ -471,11 +501,12 @@ export class PresencePeriodsCard extends LitElement {
           ? this._renderPersons(draft)
           : html`<p class="hint">Everyone</p>`}
         ${setback ? this._renderSetback(setback) : ""}
+        ${conflicts.length ? this._renderConflicts(conflicts) : ""}
         <div class="actions">
           ${haButton("Cancel", () => (this._draft = null))}
           ${haButton("Save", () => void this._onSave(), {
             appearance: "accent",
-            disabled: this._saving,
+            disabled: this._saving || conflicts.length > 0,
           })}
         </div>
       </div>

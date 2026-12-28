@@ -996,6 +996,14 @@ def next_increase_with_absences(
     return None
 
 
+def _describe_period(period: dict) -> str:
+    """Name a period by its kind and bounds, for an error message."""
+    start = period["start"].replace("T", " ")
+    end = period["end"].replace("T", " ")
+    kind = "absence" if period["kind"] == PRESENCE_PERIOD_ABSENT else "presence"
+    return f"the {kind} from {start} to {end}"
+
+
 def validate_presence_periods(periods: list) -> tuple[bool, str]:
     """Validate the presence periods before saving them.
 
@@ -1058,6 +1066,9 @@ def validate_presence_periods(periods: list) -> tuple[bool, str]:
                 or covered & other_covered
             )
             if shared and start < other_end and other_start < end:
-                return False, f"period {i} overlaps period {j}"
+                return False, (
+                    f"{_describe_period(periods[j])} overlaps"
+                    f" {_describe_period(period)}"
+                )
         bounds.append((start, end, covered, i))
     return True, ""

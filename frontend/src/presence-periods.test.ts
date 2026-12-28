@@ -14,6 +14,7 @@ import {
   hasPresenceZone,
   isLocalDateTime,
   joinLocal,
+  overlappingPeriods,
   periodEndLabel,
   periodStatus,
   personPeriodBadge,
@@ -178,4 +179,24 @@ test("periodStatus: in progress, with the rooms pre-heating for the return", () 
 test("periodEndLabel: only an absence has a return", () => {
   assert.equal(periodEndLabel("absent"), "Return");
   assert.equal(periodEndLabel("present"), "End");
+});
+
+test("overlappingPeriods: shared persons on overlapping dates", () => {
+  const all = [STAY, TRIP]; // TRIP is for everyone, STAY for person.a
+  const draft = { start: "2026-11-10T08:00", end: "2026-11-21T08:00" };
+  assert.deepEqual(overlappingPeriods(all, draft), [TRIP, STAY]);
+  assert.deepEqual(
+    overlappingPeriods(all, { ...draft, personIds: ["person.b"] }),
+    [TRIP],
+  );
+  assert.deepEqual(overlappingPeriods(all, { ...draft, periodId: "trip" }), [
+    STAY,
+  ]);
+});
+
+test("overlappingPeriods: adjacent or incomplete dates do not collide", () => {
+  const next = { start: TRIP.end, end: "2026-11-15T08:00" };
+  assert.deepEqual(overlappingPeriods([TRIP], next), []);
+  const half = { start: "2026-11-06T08:00", end: "" };
+  assert.deepEqual(overlappingPeriods([TRIP], half), []);
 });

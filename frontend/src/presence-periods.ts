@@ -63,6 +63,35 @@ export function covers(period: PresencePeriod, personId: string): boolean {
   return !period.person_ids || period.person_ids.includes(personId);
 }
 
+/**
+ * The saved periods a draft collides with: overlapping dates (ends excluded)
+ * and a person in common (personIds undefined = everyone). The period being
+ * edited is not its own conflict.
+ */
+export function overlappingPeriods(
+  periods: PresencePeriod[] | undefined,
+  draft: {
+    periodId?: string;
+    start: string;
+    end: string;
+    personIds?: string[];
+  },
+): PresencePeriod[] {
+  const { periodId, start, end, personIds } = draft;
+  if (!isLocalDateTime(start) || !isLocalDateTime(end) || end <= start) {
+    return [];
+  }
+  return (periods ?? [])
+    .filter(
+      (p) =>
+        p.id !== periodId &&
+        start < p.end &&
+        p.start < end &&
+        (!personIds || personIds.some((id) => covers(p, id))),
+    )
+    .sort((a, b) => a.start.localeCompare(b.start));
+}
+
 /** Periods not ended at `now`, by start. */
 export function currentAndUpcoming(
   periods: PresencePeriod[] | undefined,

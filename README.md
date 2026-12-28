@@ -264,8 +264,9 @@ cannot know about. Add a period with its **Type** (Absence or Presence), its
   instead of 10 %. Coming back from Frost protection teaches the room no rate.
 - While a period runs its row reads **In progress**, followed by **Pre-heating
   for the return** and the rooms warming up once pre-heat has started.
-- Two periods covering the same person cannot overlap. Ended periods disappear
-  on their own.
+- Two periods covering the same person cannot overlap. One may start when
+  another ends. The editor lists the periods in conflict and disables **Save**.
+  Ended periods disappear on their own.
 
 See the [Family holiday](docs/use-cases/family-holiday/) use case.
 
