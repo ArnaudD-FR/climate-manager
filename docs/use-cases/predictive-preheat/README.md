@@ -6,10 +6,11 @@ the coordinator looks ahead to the 06:30 Normal period and begins heating early,
 using each room's allowed lead time, so the rooms reach target right as the
 morning period begins.
 
-Pre-heat still rides on the presence gate: it only runs for a room whose
-assigned person is present. The two states below show that: Maya home asleep
-(pre-heat warming the house ahead of the step) versus Maya out (no pre-heat, the
-rooms held at Reduced).
+Pre-heat follows presence room by room: with one of the room's persons home it
+aims at the program's next warmer period, otherwise at their next arrival. The
+two states below show Maya home asleep (pre-heat warming the house ahead of the
+step) and Maya out, hours before the next arrival (no pre-heat yet, the rooms
+held at Reduced).
 
 ## Table of Contents
 
@@ -30,10 +31,9 @@ rooms held at Reduced).
 | Living Room | Home (Default Zone) | Ground Floor | Time program + pre-heat before 06:30 |
 
 The Default Zone **Home** uses **Time program & presences** and has **Pre-heat**
-enabled. Because the zone is presence-gated, pre-heat for each room follows the
-assigned person: all three rooms have Maya in their **Room associations**, so
-all three pre-heat when she is home. (In a plain **Time program** zone, rooms
-pre-heat on schedule with no person needed.)
+enabled. Because the zone is presence-gated, pre-heat for each room follows its
+persons: all three rooms have Maya in their **Room associations**. (In a plain
+**Time program** zone, rooms pre-heat on schedule with no person needed.)
 
 ### Presence configuration
 
@@ -61,8 +61,8 @@ Floor) and Living Room (Ground Floor).
 Pre-heat tuning lives on the room cards, not the person:
 
 - **Max lead time (min)** per room (Bedroom 60, Bathroom 90): the maximum
-  head-start the coordinator may take. Living Room has no explicit cap, so the
-  zone default applies.
+  head-start the coordinator may take. Living Room has no value of its own, so
+  the default of 240 minutes applies.
 - Pre-heat is driven by the zone **Pre-heat** toggle and each room's **Max lead
   time (min)**. The **Wake-up advance** field is Calendar-only and unused here.
 
@@ -113,8 +113,9 @@ climbing toward 20.0°C.
 
 ### When Maya is out (Wednesday 12:00)
 
-Maya is away, so the presence gate is closed: no pre-heat runs for an empty
-house and the rooms simply hold the schedule's midday Reduced level.
+Maya is away and due back at 17:30, further ahead than any room's **Max lead
+time**: nothing is pre-heated yet, and the rooms hold Reduced. Pre-heat will
+start before the arrival.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
@@ -133,4 +134,4 @@ The Overview shows Maya absent (grey dot) and the Home zone at **Reduced**.
 </picture>
 
 Every room shows **Reduced · 16°C** and **0/1** present, with no pre-heat badge,
-because there is nobody to pre-heat for.
+the arrival being still hours away.

@@ -36,10 +36,11 @@ Home zone tracks him while the Bathrooms zone tracks only the clock.
 | Bathrooms   | Time program             | No            | Schedule runs at all times        |
 | Home (Def.) | Time program & presences | Yes (Alex)    | Schedule runs only when Alex home |
 
-A **Time program** zone ignores presence entirely. A **Time program &
-presences** zone applies its schedule only when at least one assigned person is
-present; otherwise the room sets back to Reduced. The two bathrooms need no
-assigned person; the living areas need Alex assigned.
+A **Time program** zone ignores who is home (only a Presence & absence period
+for Everyone changes it). A **Time program & presences** zone lets each room
+follow the schedule while one of its own persons is present; otherwise that room
+sets back to Reduced. The two bathrooms need no assigned person; the living
+areas need Alex assigned.
 
 ### Presence configuration
 
@@ -124,12 +125,12 @@ midday schedule says so (Reduced 08:30–19:00), not because Alex is away.
   <source media="(prefers-color-scheme: dark)"
           srcset="screenshots/dark/overview-away.png">
   <img src="screenshots/light/overview-away.png"
-       alt="Overview, Home Reduced, Bathrooms Reduced, Alex absent">
+       alt="Overview, Alex absent, both programs in Reduced">
 </picture>
 
-The Overview shows Alex absent (grey dot). Both zones read **Reduced**, for two
-different reasons: Home because nobody is home, Bathrooms because that is its
-schedule at midday.
+The Overview shows Alex absent (grey dot). Both zone rows read **Reduced**, each
+program's period at midday: the absence only shows on the Home rooms, on the
+**Rooms** tab.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"

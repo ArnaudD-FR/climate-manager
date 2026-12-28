@@ -150,8 +150,8 @@ Child's Room presence gate closes.
        alt="Overview, Sofia absent, Child's Room Reduced">
 </picture>
 
-The Overview shows Sofia absent (grey dot) and Child's Room fallen back to
-**Reduced**.
+The Overview shows Sofia absent (grey dot); Child's Room reads **Reduced**, its
+program's period at that hour.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
@@ -177,11 +177,11 @@ since the 12:00 class ended. Because she is now within the day's occupied window
   <source media="(prefers-color-scheme: dark)"
           srcset="screenshots/dark/overview-last-class-canceled.png">
   <img src="screenshots/light/overview-last-class-canceled.png"
-       alt="Overview, Sofia present, Child's Room Normal at 14:00">
+       alt="Overview at 14:00, Sofia present, Child's Room program in Reduced">
 </picture>
 
-The Overview shows Sofia present (green dot) and Child's Room already at
-**Normal** at 14:00, where on a normal school day it would still be Reduced.
+The Overview shows Sofia present (green dot). The zone row reads **Reduced**,
+the program's period, while the room is already at Normal.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"

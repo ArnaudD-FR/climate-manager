@@ -87,18 +87,18 @@ Marc finishes a morning shift and walks in at 14:00, while both zones' raw
 schedule is in the midday **Reduced** dip. Because he is within the day's
 occupied window (between the morning and evening Normal periods), gap-fill holds
 every room at the preceding **Normal** temperature rather than the dip, so the
-house is comfortable the moment he is back rather than three hours later.
+rooms start heating to Normal as soon as he is back rather than three hours
+later. HA home tracking gives no arrival time, so nothing is pre-heated.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
           srcset="screenshots/dark/overview-present.png">
   <img src="screenshots/light/overview-present.png"
-       alt="Overview, Marc present, both zones Normal">
+       alt="Overview, Marc present, both programs in Reduced">
 </picture>
 
-The Overview shows both zones at **Normal** (gap-filled) with Marc present
-(green dot). Crucially the custom Upstairs zone agrees with its own room card,
-no longer showing the raw Reduced period.
+The Overview shows Marc present (green dot), and both zones at **Reduced**,
+their program's period at this hour.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
@@ -120,10 +120,10 @@ midday **Reduced** level.
   <source media="(prefers-color-scheme: dark)"
           srcset="screenshots/dark/overview-away.png">
   <img src="screenshots/light/overview-away.png"
-       alt="Overview, Marc absent, both zones Reduced">
+       alt="Overview, Marc absent, both programs in Reduced">
 </picture>
 
-The Overview shows Marc absent (grey dot) and both zones at **Reduced**.
+The Overview shows Marc absent (grey dot); both zones still read **Reduced**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"

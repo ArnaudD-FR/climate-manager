@@ -96,9 +96,10 @@ in UTC and reason about the schedules in UTC.
 - **Time program**: rooms heat to the scheduled period regardless of who is
   assigned — no person needed.
 - **Time program & presences**: a room follows the schedule **only when at least
-  one assigned person is present**; otherwise it is set back to **Reduced**. A
-  room in a presences zone with **no assigned person never heats** — so every
-  heating room in a presences zone needs ≥1 person in its room associations.
+  one assigned person is present**; otherwise it is set back to **Reduced**, as
+  it is outside the day's Normal/Comfort window. A room in a presences zone with
+  **no assigned person never heats** — so every heating room in a presences zone
+  needs ≥1 person in its room associations.
 - Presence **does not boost** temperature — it only gates whether the zone's
   schedule applies (with gap-fill between Normal/Comfort periods). When a person
   is present, **all** rooms they are associated with follow the schedule.
@@ -145,8 +146,9 @@ by …" section, and a Screenshots section embedding `overview.png`, `rooms.png`
 `persons.png`, and each `schedule-<zone>.png` with one annotated sentence each.
 The zone-schedule annotation must state the **bounding rule**: the weekly time
 program sets the heating window, and presence only gates whether that schedule
-is followed — a zone never heats before its first scheduled Normal/Comfort
-period or after the last, present or not. 2-space indent, wrap at 80 columns.
+is followed — in a **Time program & presences** zone, a room never heats before
+the first scheduled Normal/Comfort period or after the last, present or not,
+except through pre-heat. 2-space indent, wrap at 80 columns.
 
 Embed every screenshot as a `<picture>` so GitHub picks the viewer's theme:
 

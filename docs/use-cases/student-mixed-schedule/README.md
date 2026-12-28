@@ -79,7 +79,8 @@ schedule bounds heating, and Lena's per-day presence only gates it.
 
 Weekdays heat Normal 07:00–09:00, Reduced through the school day, then Normal
 17:00–22:00; weekends are Normal 08:30 then Comfort 10:00–23:00. Before 07:00
-and after 22:00 the zone is at Frost protection.
+and after 22:00 (08:30 and 23:00 at weekends) the program says Frost protection,
+but in this mode the rooms hold Reduced.
 
 ## What happens
 
@@ -117,8 +118,8 @@ She is in lectures, so the presence gate is closed and every room is held back.
        alt="Overview, Lena absent, active period Reduced">
 </picture>
 
-The Overview now shows Lena absent (grey dot) and the zone fell back to
-**Reduced**.
+The Overview now shows Lena absent (grey dot). The zone reads **Reduced**, its
+program's period at midday.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"

@@ -86,8 +86,9 @@ the return**, followed by the rooms warming up for 17:00.
 ### Zone schedules
 
 The weekly time program sets each zone's heating window; presence only gates
-whether that schedule is followed. A zone never heats before its first scheduled
-Normal/Comfort period or after the last, present or not.
+whether that schedule is followed. A room of the **Home** zone never heats
+before the first scheduled Normal/Comfort period or after the last, present or
+not, except through pre-heat.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
@@ -97,8 +98,8 @@ Normal/Comfort period or after the last, present or not.
 </picture>
 
 The **Home** zone is Normal 06:30–08:30 and 17:30–22:30 on weekdays, with
-Reduced in between, and Normal 08:00–22:30 at weekends; Frost protection fills
-the nights.
+Reduced in between, and Normal 08:00–22:30 at weekends; the program says Frost
+protection at night, where the rooms hold Reduced.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"

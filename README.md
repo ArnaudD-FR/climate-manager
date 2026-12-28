@@ -82,13 +82,14 @@ a room to appear in the panel, two conditions must be met:
 
 - **Zone-based scheduling**: Group rooms into zones, each with its own weekly
   heating program (Normal, Comfort, Reduced, Frost Protection periods)
-- **Three heating modes per zone**: _Off_, _Time program_, _Time program &
-  presences_
+- **Three heating modes, set per zone**: _Off_, _Time program_, _Time program &
+  presences_; the mode applies to every room of the zone
 - **Per-room zone assignment**: Assign each room to a zone; the room follows
   that zone's program. Move a room to an _Off_ zone to keep it at frost
   protection
-- **Person presence**: Associate persons with rooms; in _Time program &
-  presences_ mode the room only heats when someone is home
+- **Person presence**: Associate persons with rooms; in a zone set to _Time
+  program & presences_, each room follows the zone's program while one of its
+  own persons is home
 - **Presence modes**: Scheduled (a weekly timetable, or one for even and one for
   odd weeks), HA home tracking, Calendar, Force Present, Force Absent
 - **Calendars**: Named calendars per person (work, school, shifts…), usable in
@@ -189,13 +190,14 @@ Builds the frontend and deploys everything over SSH in one command.
 
 ### Zones and modes
 
-Rooms are grouped into **zones**. Each zone has a **mode**:
+Rooms are grouped into **zones**. The **mode** and the weekly program belong to
+the zone and apply to all its rooms:
 
-| Mode                         | Behaviour                                                         |
-| ---------------------------- | ----------------------------------------------------------------- |
-| **Off**                      | All rooms in the zone are kept at frost protection temperature    |
-| **Time program**             | Rooms follow the zone's weekly schedule                           |
-| **Time program & presences** | Rooms follow the schedule only when an assigned person is present |
+| Mode                         | Behaviour                                                       |
+| ---------------------------- | --------------------------------------------------------------- |
+| **Off**                      | All rooms in the zone are kept at frost protection temperature  |
+| **Time program**             | Rooms follow the zone's weekly schedule                         |
+| **Time program & presences** | Each room follows the schedule while one of its persons is home |
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
@@ -228,19 +230,28 @@ last period of the day runs until midnight.
 
 ### Presence & scheduling
 
-When a zone is in _Time program & presences_ mode:
+When a zone is in _Time program & presences_ mode, presence is judged room by
+room, from the persons associated with each room: two rooms of one zone can be
+at different periods.
 
-- **Person absent** → room stays at Reduced temperature regardless of the
-  schedule
-- **Person present** → room is heated from the first Normal/Comfort period to
-  the last
-- **Gap-fill**: A Reduced or Frost period sandwiched between two Normal/Comfort
-  periods is held at the preceding Normal/Comfort temperature while someone is
-  present
+- **None of the room's persons home** → the room holds Reduced, whatever the
+  schedule says
+- **One of them home** → the room is heated from the first Normal/Comfort period
+  of the day to the end of the last one, and holds Reduced outside that window,
+  even where the program says Frost protection
+- **Gap-fill**: a Reduced or Frost protection period between two Normal/Comfort
+  periods is held at the preceding Normal/Comfort temperature
+
+A room with no associated person therefore stays at Reduced. Pre-heat can start
+a room ahead of the window.
 
 **Example:** schedule Normal 06:00 → Reduced 09:00 → Normal 17:00 → Frost 22:00.
-If present all day: room heats 06:00–22:00, holding Normal during the
-09:00–17:00 Reduced gap. If absent: room stays at Reduced all day.
+With one of its persons home all day, a room heats 06:00–22:00, holding Normal
+during the 09:00–17:00 gap, and holds Reduced the rest of the time. With none of
+them home, it stays at Reduced all day.
+
+The **Active period** of a zone, on the Overview, is the one of its weekly
+program; what each room applies is on the **Rooms** tab.
 
 **Presence & absence periods** (Overview tab) cover dates the weekly schedule
 cannot know about. Add a period with its **Type** (Absence or Presence), its

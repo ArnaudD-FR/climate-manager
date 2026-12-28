@@ -73,7 +73,8 @@ followed.
 
 Weekdays heat Normal 06:30–09:00, drop to Reduced through the day, and return to
 Normal 17:30–22:00; weekends ramp Normal 08:00, Comfort 10:00–14:00, then Normal
-to 23:00. Outside those bands the zone holds Frost protection.
+to 23:00. Outside 06:30–22:00 (08:00–23:00 at weekends) the program says Frost
+protection, but in this mode the rooms hold Reduced.
 
 ## What happens
 
@@ -114,8 +115,8 @@ regardless of the schedule's warmer periods until she returns.
        alt="Overview, Emma absent, active period Reduced">
 </picture>
 
-The Overview now shows Emma absent (grey dot) and the zone fell back to
-**Reduced**.
+The Overview now shows Emma absent (grey dot). The zone reads **Reduced**, its
+program's period at midday.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"

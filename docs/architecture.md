@@ -271,8 +271,8 @@ startup are part of the graph from the first evaluation.
 **Pre-heat** (`Room.compute_preheat`, model in `preheat.py`): starts early
 heating ahead of the next occupied time. In a presence zone where no assigned
 person is home, that is the earliest scheduled arrival
-(`schedule.next_occupied_at`). Otherwise (someone home, a plain time program, or
-no arrival) it is the next zone setpoint increase: a transition warmer than the
+(`schedule.next_arrival`). Otherwise (someone home, a plain time program, or no
+arrival) it is the next zone setpoint increase: a transition warmer than the
 period just before it, so tomorrow's Reduced → Normal counts even while Normal
 is the current period. A shared room is not held back by a person away until the
 weekend while others are home. The panel's "pre-heat disabled" hint
