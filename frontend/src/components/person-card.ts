@@ -47,6 +47,7 @@ import {
 import { navigateTo } from "../ha-nav.js";
 import { scrollCardIntoView } from "../panel-route.js";
 import {
+  calendarSummary,
   NEW_CALENDAR,
   assignCalendar,
   calendarsToRestore,
@@ -586,8 +587,7 @@ export class PersonCard extends LitElement {
               <div class="schedule-hint">
                 ${(this.panel.hass?.states[calendar.entity_id]?.attributes
                   ?.friendly_name as string | undefined) ?? calendar.entity_id}
-                · ${calendar.event_means === "present" ? "present" : "absent"}
-                during events
+                · ${calendarSummary(calendar)}
               </div>
             </div>
             ${haButton("Edit", () => this._onCalendarEdit(id, calendar), {

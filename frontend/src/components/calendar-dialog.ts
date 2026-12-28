@@ -10,6 +10,7 @@
 import { LitElement, html, css } from "lit";
 import { property, state } from "lit/decorators.js";
 
+import { GAP_OPTIONS } from "../calendars.js";
 import { haEntity, haSelect } from "../ha-controls.js";
 import type { Calendar, Hass } from "../types.js";
 
@@ -126,14 +127,7 @@ export class ClimateManagerCalendarDialog extends LitElement {
         ${haSelect(
           this.hass,
           gap,
-          [
-            { value: "exact", label: "Return home between events" },
-            {
-              value: "day_span",
-              label: "Absent all day (first to last event)",
-            },
-            { value: "threshold", label: "Return home in long gaps only" },
-          ],
+          GAP_OPTIONS,
           (v) => this._patch({ gap_handling: v as Calendar["gap_handling"] }),
           { cls: "field", label: "Gap handling" },
         )}

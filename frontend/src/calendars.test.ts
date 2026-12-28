@@ -6,6 +6,7 @@ import {
   NEW_CALENDAR,
   assignCalendar,
   calendarsToRestore,
+  calendarSummary,
   newCalendarId,
   presencePeriod,
 } from "./calendars.js";
@@ -60,4 +61,20 @@ test("a removed calendar still seen is restored", () => {
 
 test("ids differ", () => {
   assert.notEqual(newCalendarId(), newCalendarId());
+});
+
+test("the summary tells apart calendars on one entity", () => {
+  assert.equal(
+    calendarSummary(school),
+    "absent during events · Return home between events",
+  );
+  assert.equal(
+    calendarSummary({
+      ...school,
+      event_means: "present",
+      gap_handling: "threshold",
+      gap_threshold_minutes: 45,
+    }),
+    "present during events · " + "Return home in long gaps only (over 45 min)",
+  );
 });
