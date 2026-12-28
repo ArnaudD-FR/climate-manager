@@ -46,13 +46,14 @@ _harness.html?scenario=<slug>/scenario.json  +  screenshot.js (clock pinned)
   clock **and timezone to UTC** at `scenario.now`, so the panel's live
   computations (zone active period, even/odd week parity, calendar "now") match
   the coordinator status in the same file. This also makes screenshots fully
-  reproducible (no wall-clock drift). In scenario mode it captures Overview,
-  Rooms, Persons, then **one `schedule-<zone>.png` per zone tab** (every tab
-  that is not Overview/Rooms/Persons/`+`), so each zone's weekly time program is
-  documented (the schedule is what bounds heating, not presence). When the
-  expanded person card has an Even / Odd week switcher, the persons capture
-  produces `persons-even.png` and `persons-odd.png` (one per parity) instead of
-  a single `persons.png`, so both schedules are shown.
+  reproducible (no wall-clock drift). The Rooms, Persons and zone captures take
+  the whole page, so that nothing is cut off. In scenario mode it captures
+  Overview, Rooms, Persons, then **one `schedule-<zone>.png` per zone tab**
+  (every tab that is not Overview/Rooms/Persons/`+`), so each zone's weekly time
+  program is documented (the schedule is what bounds heating, not presence).
+  When the expanded person card has an Even / Odd week switcher, the persons
+  capture produces `persons-even.png` and `persons-odd.png` (one per parity)
+  instead of a single `persons.png`, so both schedules are shown.
 - **Themes** — `screenshot.js` reads `THEME` (`light` by default, or `dark`),
   loads the harness with `?theme=<theme>` and writes into
   `<OUTPUT_DIR>/<theme>/`. The harness switches `docs/ha-theme.css` to HA's dark

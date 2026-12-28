@@ -326,13 +326,20 @@ customElements.define(
   },
 );
 
+/** The field label HA's controls show, as markup ("" without one). */
+const fieldLabel = (label) =>
+  label
+    ? `<div style="font-size:12px;color:var(--secondary-text-color);
+        margin-bottom:2px">${label}</div>`
+    : "";
+
 /** A native input firing value-changed, for date / time / text. */
 class NativeInput extends Stub {
   static props = ["value", "label"];
   static type = "text";
   render() {
-    this.shadowRoot.innerHTML = `<input type="${this.constructor.type}"
-      style="${CONTROL_CSS}" />`;
+    this.shadowRoot.innerHTML = `${fieldLabel(this.label)}<input
+      type="${this.constructor.type}" style="${CONTROL_CSS}" />`;
     const input = this.shadowRoot.querySelector("input");
     const value = (this.value ?? "").toString();
     input.value = this.constructor.type === "time" ? value.slice(0, 5) : value;
@@ -384,11 +391,9 @@ customElements.define(
       }
       if (type === "number") {
         const unit = config.unit_of_measurement || "";
-        const label = this.label
-          ? `<div style="font-size:12px;color:var(--secondary-text-color);
-              margin-bottom:2px">${this.label}</div>`
-          : "";
-        root.innerHTML = `${label}<span style="display:inline-flex;
+        root.innerHTML = `${fieldLabel(
+          this.label,
+        )}<span style="display:inline-flex;
           align-items:center;gap:4px"><input type="number"
           style="${CONTROL_CSS}width:80px" />${unit}</span>`;
         const input = root.querySelector("input");
@@ -411,7 +416,8 @@ customElements.define(
         }));
         options.unshift({ value: "", label: this.placeholder || "" });
       }
-      root.innerHTML = `<select style="${CONTROL_CSS}"></select>`;
+      root.innerHTML = `${fieldLabel(this.label)}<select
+        style="${CONTROL_CSS}"></select>`;
       const select = root.querySelector("select");
       for (const o of options) {
         const opt = document.createElement("option");
@@ -514,3 +520,77 @@ customElements.define(
     }
   },
 );
+
+/**
+ * HA's history-graph card (window.loadCardHelpers): one temperature curve
+ * per entity around its current value, from made-up but stable data.
+ */
+customElements.define(
+  "hui-history-graph-card",
+  class extends Stub {
+    static props = ["hass", "config"];
+    render() {
+      const { entities = [], hours_to_show: hours = 24 } = this.config || {};
+      const colors = ["#4269d0", "#efb118", "#ff725c", "#6cc5b0"];
+      const [width, height] = [860, 150];
+      // The axis follows the values, in steps of 2 °C.
+      const values = entities.map((id, i) => {
+        const { attributes = {}, state } = this.hass?.states?.[id] ?? {};
+        return Number(attributes.current_temperature ?? state) || 19.5 + i;
+      });
+      const low = 2 * Math.floor((Math.min(...values) - 1) / 2);
+      const high = 2 * Math.ceil((Math.max(...values) + 1) / 2);
+      const y = (t) => height - ((t - low) / (high - low)) * height;
+      const ticks = [];
+      for (let t = low; t <= high; t += 2) ticks.push(t);
+      const series = entities.map((id, i) => {
+        const { attributes = {}, state } = this.hass?.states?.[id] ?? {};
+        const now = values[i];
+        const points = Array.from({ length: 49 }, (_, k) => {
+          const t = now + Math.sin((k - 48) / 5 + i * 0.6) * 0.9;
+          return `${(k / 48) * width},${y(t).toFixed(1)}`;
+        });
+        return {
+          color: colors[i % colors.length],
+          name: attributes.friendly_name || id,
+          points: points.join(" "),
+        };
+      });
+      const grid = ticks
+        .map(
+          (t) => `<line x1="0" x2="${width}" y1="${y(t)}" y2="${y(t)}"
+            stroke="var(--divider-color)" />
+            <text x="-6" y="${y(t) + 4}" text-anchor="end">${t}°</text>`,
+        )
+        .join("");
+      this.shadowRoot.innerHTML = `
+        <div style="color:var(--secondary-text-color);font-size:12px">
+          <svg viewBox="-32 -6 ${width + 32} ${height + 24}" width="100%"
+            fill="currentColor">
+            ${grid}
+            ${series
+              .map(
+                (s) => `<polyline points="${s.points}" fill="none"
+                  stroke="${s.color}" stroke-width="2" />`,
+              )
+              .join("")}
+            <text x="0" y="${height + 16}">-${hours} h</text>
+            <text x="${width}" y="${height + 16}" text-anchor="end">now</text>
+          </svg>
+          ${series
+            .map(
+              (s) => `<span style="margin-right:16px">
+                <span style="color:${s.color}">●</span> ${s.name}</span>`,
+            )
+            .join("")}
+        </div>`;
+    }
+  },
+);
+window.loadCardHelpers = async () => ({
+  createCardElement: (config) => {
+    const card = document.createElement("hui-history-graph-card");
+    card.config = config;
+    return card;
+  },
+});

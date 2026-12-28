@@ -100,22 +100,21 @@ async function main() {
   // (zone active period, even/odd week parity, calendar "now") match the
   // coordinator-computed status in the same file. UTC throughout — schedule
   // "HH:MM" values are authored and evaluated in UTC.
-  let pinnedTime = null;
-  const contextOptions = {};
+  // Standard mode: a Monday 07:30, inside the Normal morning period that the
+  // harness reports, so that the captures do not depend on when they are made.
+  let pinnedTime = new Date("2026-06-01T07:30:00Z");
+  const contextOptions = { timezoneId: "UTC" };
   if (process.env.SCENARIO_JSON) {
     const scenario = JSON.parse(
       fs.readFileSync(process.env.SCENARIO_JSON, "utf8"),
     );
     pinnedTime = new Date(scenario.now);
-    contextOptions.timezoneId = "UTC";
   }
 
   const context = await browser.newContext(contextOptions);
   const page = await context.newPage();
-  if (pinnedTime) {
-    await page.clock.install({ time: pinnedTime });
-    await page.clock.pauseAt(pinnedTime);
-  }
+  await page.clock.install({ time: pinnedTime });
+  await page.clock.pauseAt(pinnedTime);
   await page.setViewportSize({ width: 1280, height: 900 });
 
   // Capture browser-side logs and errors for debugging
@@ -202,6 +201,18 @@ async function main() {
     await page.waitForTimeout(900);
   }
 
+  // Capture the whole page: the viewport grows to its height, so that no
+  // room, person or assigned room is cut off.
+  async function capturePage(file) {
+    const height = await page.evaluate(
+      () => document.documentElement.scrollHeight,
+    );
+    await page.setViewportSize({ width: 1280, height });
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: file });
+    await page.setViewportSize({ width: 1280, height: 900 });
+  }
+
   // ------------------------------------------------------------------
   // Screenshots
   // ------------------------------------------------------------------
@@ -222,25 +233,18 @@ async function main() {
     const roomsName = variantId ? `rooms-${variantId}.png` : "rooms.png";
 
     // Result: Overview (default tab, already active on load). With a boiler,
-    // the viewport grows so its card is not cut off.
+    // the whole page, so that its card is not cut off.
     const hasBoiler = JSON.parse(
       fs.readFileSync(process.env.SCENARIO_JSON, "utf8"),
     ).config.boiler;
-    if (hasBoiler) {
-      const height = await page.evaluate(
-        () => document.documentElement.scrollHeight,
-      );
-      await page.setViewportSize({ width: 1280, height });
-      await page.waitForTimeout(700);
-    }
-    await page.screenshot({ path: out(ovName) });
-    if (hasBoiler) await page.setViewportSize({ width: 1280, height: 900 });
+    if (hasBoiler) await capturePage(out(ovName));
+    else await page.screenshot({ path: out(ovName) });
     console.log(`✓ ${ovName}`);
 
     // Result: Rooms tab — expanded first room card (rooms grouped by zone).
     await clickTab("Rooms");
     await expandFirstCard("climate-manager-rooms-tab");
-    await page.screenshot({ path: out(roomsName) });
+    await capturePage(out(roomsName));
     console.log(`✓ ${roomsName}`);
 
     if (captureConfig) {
@@ -296,11 +300,11 @@ async function main() {
         for (const label of weekTabs) {
           await clickWeekTab(label);
           const file = `persons-${label.toLowerCase()}.png`;
-          await page.screenshot({ path: out(file) });
+          await capturePage(out(file));
           console.log(`✓ ${file}`);
         }
       } else {
-        await page.screenshot({ path: out("persons.png") });
+        await capturePage(out("persons.png"));
         console.log("✓ persons.png");
       }
 
@@ -328,7 +332,7 @@ async function main() {
       for (const label of zoneLabels) {
         await clickTab(label);
         const file = `schedule-${slugify(label)}.png`;
-        await page.screenshot({ path: out(file) });
+        await capturePage(out(file));
         console.log(`✓ ${file}`);
       }
     }
@@ -342,13 +346,13 @@ async function main() {
     // 2. Rooms tab
     await clickTab("Rooms");
     await expandFirstCard("climate-manager-rooms-tab");
-    await page.screenshot({ path: out("rooms.png") });
+    await capturePage(out("rooms.png"));
     console.log("✓ rooms.png");
 
     // 3. Persons tab
     await clickTab("Persons");
     await expandFirstCard("climate-manager-persons-tab");
-    await page.screenshot({ path: out("persons.png") });
+    await capturePage(out("persons.png"));
     console.log("✓ persons.png");
 
     // The menu of a presence period, then the window creating a calendar.
@@ -371,23 +375,18 @@ async function main() {
 
     // 4. Default Zone tab (Home)
     await clickTab("Home");
-    await page.screenshot({ path: out("zone.png") });
+    await capturePage(out("zone.png"));
     console.log("✓ zone.png");
 
     // 5. Custom zone tab (Upstairs)
     await clickTab("Upstairs");
-    await page.screenshot({ path: out("zone-upstairs.png") });
+    await capturePage(out("zone-upstairs.png"));
     console.log("✓ zone-upstairs.png");
 
     // 6. The whole Overview tab: every global setting, down to the boiler
-    // and sensor alignment. The viewport grows to the page's height.
+    // and sensor alignment.
     await clickTab("Overview");
-    const height = await page.evaluate(
-      () => document.documentElement.scrollHeight,
-    );
-    await page.setViewportSize({ width: 1280, height });
-    await page.waitForTimeout(700);
-    await page.screenshot({ path: out("global-settings.png") });
+    await capturePage(out("global-settings.png"));
     console.log("✓ global-settings.png");
   }
 
