@@ -2143,3 +2143,33 @@ async def test_ws_failed_save_rolls_back(hass, hass_ws_client, monkeypatch):
 
         assert msg["success"] is False, payload
         assert entry.runtime_data.runtime_config == before, payload
+
+
+async def test_matter_pairing_takes_effect_at_once(hass, hass_ws_client):
+    """A pairing made from the panel rebuilds the room's valves."""
+    for eid in ("climate.tado_lr", "climate.valve1"):
+        hass.states.async_set(
+            eid,
+            "heat",
+            {"temperature": 15.0, "current_temperature": 18.0, "max_temp": 30},
+        )
+    entry = await _setup_entry(hass)
+    entry.runtime_data.rooms = {"living": ["climate.tado_lr", "climate.valve1"]}
+    coordinator = entry.runtime_data.coordinator
+    await coordinator.async_evaluate()
+
+    client = await hass_ws_client()
+    msg = await _send(
+        client,
+        {
+            "type": f"{DOMAIN}/set_matter_mapping",
+            "entity_id": "climate.tado_lr",
+            "matter_entity_ids": ["climate.valve1"],
+        },
+    )
+    await hass.async_block_till_done()
+
+    assert msg["success"] is True
+    assert [trv.entity_id for trv in coordinator._iter_trvs()] == [
+        "climate.valve1"
+    ]

@@ -1394,6 +1394,7 @@ def _make_ws_set_matter_mapping(entry: ClimateManagerConfigEntry):
             hass.async_create_task(
                 coordinator._async_refresh_alignment_listeners()
             )
+            hass.async_create_task(coordinator.async_evaluate())
 
     return ws_set_matter_mapping
 

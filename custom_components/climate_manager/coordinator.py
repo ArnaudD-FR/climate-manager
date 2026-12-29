@@ -197,6 +197,7 @@ class ClimateManagerCoordinator:
             # Discovered climate entities per room (registry refresh).
             repr(sorted(self._data.rooms.items())),
             repr(config.get("boiler")),
+            repr(config.get("matter_mappings")),
         )
         return hash("".join(key_parts))
 
