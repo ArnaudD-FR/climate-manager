@@ -89,6 +89,10 @@ model {
         icon tech:python
         description 'Runs the evaluation cycle'
       }
+      config = component 'ConfigManager' {
+        icon tech:python
+        description 'The only writer of the settings'
+      }
       domain = component 'Domain model' {
         icon tech:python
         description 'Zones, rooms, valves, persons'
@@ -124,15 +128,17 @@ model {
   resident -> panel 'configures'
   panel -> api 'WebSocket'
 
-  api -> storage 'saves changes'
-  api -> coordinator 'triggers'
+  api -> config 'changes'
+  api -> coordinator 'reads status'
+  config -> storage 'saves'
+  config -> coordinator 'notifies'
   coordinator -> domain 'evaluates'
-  coordinator -> storage 'saves changes'
+  coordinator -> config 'drops ended periods'
   domain -> preheat 'learns and plans'
   coordinator -> boiler 'switches'
   coordinator -> alignment 'runs'
   coordinator -> entities 'notifies'
-  entities -> coordinator 'sets zone mode'
+  entities -> config 'sets zone mode'
   alignment -> vendors 'reads and writes offsets'
   boiler -> vendors 'brand specifics'
   domain -> vendors 'reads boiler values'

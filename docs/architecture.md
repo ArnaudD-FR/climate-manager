@@ -49,6 +49,7 @@ exports them.
 | -------------------------------- | --------------------------------------------------- |
 | `__init__.py`                    | Setup and unload, scheduler, listeners, panel       |
 | `coordinator.py`                 | Builds the domain objects and runs each evaluation  |
+| `config_manager.py`              | The only writer of the configuration                |
 | `eval_context.py`                | What one evaluation shares: time, caches            |
 | `zone.py`, `room.py`, `trv.py`   | Zones, rooms and their valves                       |
 | `person.py`, `calendars.py`      | Presence modes and named calendars                  |
@@ -104,12 +105,17 @@ sequenceDiagram
 sequenceDiagram
   participant P as Panel
   participant W as WebSocket API
+  participant M as ConfigManager
   participant S as Storage
   participant C as Coordinator
   P->>W: climate_manager/set_…
-  W->>S: save the configuration
+  W->>M: change
+  M->>S: save a modified copy
+  M->>M: put it in use
+  M->>C: notify
+  M-->>W: done
   W-->>P: result
-  W->>C: evaluate, in the background
+  C->>C: evaluate, in the background
   C-->>P: status, to subscribers
 ```
 
