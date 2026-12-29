@@ -89,12 +89,6 @@ if TYPE_CHECKING:
 
 from .boiler import boiler_candidates
 from .config_manager import ConfigInvalid, ConfigNotFound
-from .calendars import (
-    normalise_calendar,
-    prune_calendars,
-    schedule_periods,
-    unknown_calendar_ids,
-)
 from .const import (
     BOILER_DOMAINS,
     BOILER_MAX_MIN_MINUTES,
@@ -102,7 +96,6 @@ from .const import (
     DEFAULT_BOILER_MIN_ON_MINUTES,
     DEFAULT_BOILER_OFF_HVAC_MODE,
     DEFAULT_BOILER_ON_HVAC_MODE,
-    DEFAULT_PERIOD_TEMPERATURES,
     DOMAIN,
     PERIOD_COMFORT,
     PERIOD_FROST_PROTECTION,
@@ -347,23 +340,14 @@ def _make_ws_set_period_temperatures(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Merge the 4 period temperatures into runtime_config and persist.
-
-        T-03-04: vol.Coerce(float) in schema rejects non-numeric values before handler runs.
-        T-03-09: Only period_temperatures sub-key is mutated — other keys are preserved.
-        """
-        temps = msg["temperatures"]
-        # Sparse-safe: update only the period_temperatures sub-dict key-by-key
-        period_temps = entry.runtime_data.runtime_config.setdefault(
-            "period_temperatures", {}
+        """Store the period temperatures."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.set_period_temperatures(
+                msg["temperatures"]
+            ),
         )
-        for key, value in temps.items():
-            period_temps[key] = value
-        await entry.runtime_data.store.async_save(
-            entry.runtime_data.runtime_config
-        )
-        connection.send_result(msg["id"], {"success": True})
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
 
     return ws_set_period_temperatures
 
@@ -411,72 +395,14 @@ def _make_ws_set_room_config(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Sparse-merge config into rooms[room_id] without wiping other rooms.
-
-        T-03-09: setdefault + update pattern ensures only the targeted room's
-                 keys are modified; other rooms and DEFAULT_CONFIG keys are
-                 preserved.
-        CR-01: snapshot rooms before mutation so we can roll back if
-               async_save raises (validate_zone_assignment inside async_save
-               may raise ValueError on invalid zone_id assignments — ZONE-04).
-        GAP-01: preheat_enabled moved to zone scope; this command no longer
-                accepts or persists preheat_enabled on the room. Use
-                set_zone_preheat to toggle the enable flag.
-        """
-        rooms_backup = copy.deepcopy(
-            entry.runtime_data.runtime_config.get("rooms", {})
+        """Sparse-merge config into one room."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.update_room(
+                msg["room_id"], msg["config"]
+            ),
         )
-        # zone_id: null from the frontend signals 'move room to Default Zone'
-        # — pop the key per D-06 sparse model (gap CR-03 fix from VERIFY 06).
-        incoming_config = msg["config"]
-        if "zone_id" in incoming_config and incoming_config["zone_id"] is None:
-            incoming_config.pop("zone_id")
-            entry.runtime_data.runtime_config.setdefault(
-                "rooms", {}
-            ).setdefault(msg["room_id"], {}).pop("zone_id", None)
-        # D-01 / T-12-06: validate sparse room preheat keys before persist.
-        # preheat_max_lead_minutes must be an int in [0, 480]; drop otherwise.
-        if "preheat_max_lead_minutes" in incoming_config:
-            val = incoming_config["preheat_max_lead_minutes"]
-            if not (
-                isinstance(val, int)
-                and not isinstance(val, bool)
-                and 0 <= val <= 480
-            ):
-                incoming_config.pop("preheat_max_lead_minutes")
-        # Learned pre-heat parameters are never set: drop the keys a cached
-        # panel may still send, and any value saved before.
-        saved = entry.runtime_data.runtime_config.setdefault(
-            "rooms", {}
-        ).setdefault(msg["room_id"], {})
-        for key in ("preheat_boost_factor", "preheat_anticipation"):
-            incoming_config.pop(key, None)
-            saved.pop(key, None)
-        # GAP-01: preheat_enabled is no longer a valid room key; silently drop
-        # it so legacy callers don't persist the deprecated room-level flag.
-        incoming_config.pop("preheat_enabled", None)
-        # Phase 15 (D-07): room_mode is no longer a valid room key; silently
-        # drop it so legacy callers or residual frontend sends don't
-        # persist the field.
-        incoming_config.pop("room_mode", None)
-        (
-            entry.runtime_data.runtime_config.setdefault("rooms", {})
-            .setdefault(msg["room_id"], {})
-            .update(incoming_config)
-        )
-        try:
-            await entry.runtime_data.store.async_save(
-                entry.runtime_data.runtime_config
-            )
-        except ValueError as exc:
-            # Roll back in-memory mutation so runtime_config stays consistent
-            entry.runtime_data.runtime_config["rooms"] = rooms_backup
-            connection.send_error(
-                msg["id"], websocket_api.ERR_INVALID_FORMAT, str(exc)
-            )
-            return
-        connection.send_result(msg["id"], {"success": True})
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
 
     return ws_set_room_config
 
@@ -497,112 +423,17 @@ def _make_ws_set_person_config(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Sparse-merge config into persons[person_id].
+        """Sparse-merge config into one person.
 
-        Accepted keys (all optional, additive sparse-merge per D-09):
-          mode: str
-          room_ids: list[str]
-          schedule / schedule_even / schedule_odd: DailyProgram
-          schedule_type: "single" | "even_odd"
-          calendars: {id: {
-            "name": str,
-            "entity_id": str,       # must start with "calendar." (T-11-06)
-            "event_means": "absent" | "present",
-            "gap_handling": "exact" | "day_span" | "threshold",
-            "gap_threshold_minutes": int (0-480, clamped),
-          }}: added or replaced by id, never removed by this command
-          calendar_id: str          # the Calendar mode's calendar
-          wakeup_advance_minutes: int (0-480, clamped; D-02)
-
-        A calendar no timetable nor the Calendar mode names any more is
-        removed. An invalid calendar, or an unknown calendar_id, rejects
-        the whole message.
-
-        T-03-09: same setdefault + update pattern as set_room_config.
+        Accepted keys: see ConfigManager.update_person.
         """
-        # SCHED-05: auto-seed schedule_even/schedule_odd when switching to
-        # even_odd. Guard: only seed when schedule_even is not already in
-        # storage — an existing empty {} schedule must not be overwritten
-        # (key-absence check, not truthiness — Pitfall 1 in RESEARCH.md).
-        incoming = dict(msg["config"])
-        if incoming.get("schedule_type") == "even_odd":
-            current_person = entry.runtime_data.runtime_config.get(
-                "persons", {}
-            ).get(msg["person_id"], {})
-            if "schedule_even" not in current_person:
-                incoming.setdefault(
-                    "schedule_even",
-                    copy.deepcopy(current_person.get("schedule", {})),
-                )
-                incoming.setdefault(
-                    "schedule_odd",
-                    copy.deepcopy(current_person.get("schedule", {})),
-                )
-        incoming.pop("calendar_config", None)
-        stored = entry.runtime_data.runtime_config.get("persons", {}).get(
-            msg["person_id"], {}
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.update_person(
+                msg["person_id"], msg["config"]
+            ),
         )
-        # T-11-06 (ASVS V5): only calendar entities and known meanings are
-        # stored — validated here, at the trust boundary.
-        calendars = dict(stored.get("calendars") or {})
-        sent = incoming.pop("calendars", {})
-        if not isinstance(sent, dict):
-            sent = {"": None}
-        for calendar_id, raw in sent.items():
-            calendar = normalise_calendar(raw)
-            if calendar is None or not calendar_id:
-                connection.send_error(
-                    msg["id"],
-                    websocket_api.ERR_INVALID_FORMAT,
-                    "Invalid calendar",
-                )
-                return
-            calendars[calendar_id] = calendar
-        unknown = unknown_calendar_ids(
-            [incoming, *schedule_periods(incoming)], calendars
-        )
-        if unknown:
-            connection.send_error(
-                msg["id"],
-                websocket_api.ERR_INVALID_FORMAT,
-                f"Unknown calendar_id: {', '.join(sorted(unknown))}",
-            )
-            return
-        if calendars:
-            incoming["calendars"] = calendars
-        # D-02: legacy preheat_lead_minutes → wakeup_advance_minutes rename.
-        # Map old key to new key so existing clients keep working.
-        if "preheat_lead_minutes" in incoming:
-            incoming["wakeup_advance_minutes"] = incoming.pop(
-                "preheat_lead_minutes"
-            )
-        # T-12-07: clamp wakeup_advance_minutes to [0, 480]; drop if invalid.
-        if "wakeup_advance_minutes" in incoming:
-            val = incoming["wakeup_advance_minutes"]
-            if (
-                isinstance(val, int)
-                and not isinstance(val, bool)
-                and 0 <= val <= 480
-            ):
-                pass  # valid — keep
-            else:
-                incoming.pop("wakeup_advance_minutes")
-        person = entry.runtime_data.runtime_config.setdefault(
-            "persons", {}
-        ).setdefault(msg["person_id"], {})
-        person.update(incoming)
-        prune_calendars(person)
-        await entry.runtime_data.store.async_save(
-            entry.runtime_data.runtime_config
-        )
-        # Emit OBS-01 mode-change log on the live Person when mode changes.
-        if "mode" in incoming:
-            coord = entry.runtime_data.coordinator
-            live_person = coord._persons.get(msg["person_id"])
-            if live_person is not None:
-                live_person.change_mode(incoming["mode"])
-        connection.send_result(msg["id"], {"success": True})
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
 
     return ws_set_person_config
 
@@ -621,19 +452,12 @@ def _make_ws_reset_period_temperatures(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Reset period_temperatures to DEFAULT_PERIOD_TEMPERATURES from const.py.
-
-        T-03-09: A shallow copy of the module-level constant is used so the
-                 runtime_config never shares references with the module default.
-        """
-        entry.runtime_data.runtime_config["period_temperatures"] = dict(
-            DEFAULT_PERIOD_TEMPERATURES
+        """Restore the default period temperatures."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.reset_period_temperatures(),
         )
-        await entry.runtime_data.store.async_save(
-            entry.runtime_data.runtime_config
-        )
-        connection.send_result(msg["id"], {"success": True})
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
 
     return ws_reset_period_temperatures
 

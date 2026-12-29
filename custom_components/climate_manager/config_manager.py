@@ -13,7 +13,17 @@ import uuid
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from .const import _DEFAULT_DAILY_PROGRAM, MODE_TIME_PROGRAM
+from .calendars import (
+    normalise_calendar,
+    prune_calendars,
+    schedule_periods,
+    unknown_calendar_ids,
+)
+from .const import (
+    _DEFAULT_DAILY_PROGRAM,
+    DEFAULT_PERIOD_TEMPERATURES,
+    MODE_TIME_PROGRAM,
+)
 from .schedule import validate_daily_program
 from .storage import validate_zone_assignment
 
@@ -37,6 +47,11 @@ def _zone(config: dict, zone_id: str) -> dict:
     if zone is None:
         raise ConfigNotFound(f"Zone {zone_id!r} not found")
     return zone
+
+
+def _is_minutes(value: Any) -> bool:
+    """A whole number of minutes, up to 8 hours."""
+    return type(value) is int and 0 <= value <= 480
 
 
 class ConfigManager:
@@ -166,3 +181,123 @@ class ConfigManager:
             del config["zones"][zone_id]
 
         await self._write(_change)
+
+    # ------------------------------------------------------------------
+    # Period temperatures, rooms and persons
+    # ------------------------------------------------------------------
+
+    async def set_period_temperatures(self, temperatures: dict) -> None:
+        """Store the given period temperatures, keeping the others."""
+
+        def _change(config: dict) -> None:
+            config.setdefault("period_temperatures", {}).update(temperatures)
+
+        await self._write(_change)
+
+    async def reset_period_temperatures(self) -> None:
+        """Restore the default period temperatures."""
+
+        def _change(config: dict) -> None:
+            config["period_temperatures"] = dict(DEFAULT_PERIOD_TEMPERATURES)
+
+        await self._write(_change)
+
+    async def update_room(self, room_id: str, values: dict) -> None:
+        """Merge values into one room's settings.
+
+        zone_id None moves the room to the Default Zone (D-06).
+        preheat_max_lead_minutes outside [0, 480] is dropped, as are the
+        keys that no longer exist.
+        """
+        values = dict(values)
+
+        def _change(config: dict) -> None:
+            room = config.setdefault("rooms", {}).setdefault(room_id, {})
+            if "zone_id" in values and values["zone_id"] is None:
+                del values["zone_id"]
+                room.pop("zone_id", None)
+            if "preheat_max_lead_minutes" in values:
+                if not _is_minutes(values["preheat_max_lead_minutes"]):
+                    del values["preheat_max_lead_minutes"]
+            # Learned pre-heat parameters are never set: drop the keys a
+            # cached panel may still send, and any value saved before.
+            for key in ("preheat_boost_factor", "preheat_anticipation"):
+                values.pop(key, None)
+                room.pop(key, None)
+            # GAP-01, D-07: keys a legacy caller may still send.
+            values.pop("preheat_enabled", None)
+            values.pop("room_mode", None)
+            room.update(values)
+
+        await self._write(_change)
+
+    async def update_person(self, person_id: str, values: dict) -> None:
+        """Merge values into one person's settings.
+
+        Accepted keys (all optional, sparse merge per D-09):
+          mode: str
+          room_ids: list[str]
+          schedule / schedule_even / schedule_odd: DailyProgram
+          schedule_type: "single" | "even_odd"
+          calendars: {id: {
+            "name": str,
+            "entity_id": str,       # must start with "calendar." (T-11-06)
+            "event_means": "absent" | "present",
+            "gap_handling": "exact" | "day_span" | "threshold",
+            "gap_threshold_minutes": int (0-480, clamped),
+          }}: added or replaced by id, never removed here
+          calendar_id: str          # the Calendar mode's calendar
+          wakeup_advance_minutes: int (0-480; D-02)
+
+        A calendar no timetable nor the Calendar mode names any more is
+        removed. An invalid calendar, or an unknown calendar_id, refuses
+        the whole change.
+        """
+        values = dict(values)
+        mode_change = (person_id, values["mode"]) if "mode" in values else None
+
+        def _change(config: dict) -> None:
+            stored = config.get("persons", {}).get(person_id, {})
+            incoming = dict(values)
+            # SCHED-05: switching to even_odd seeds both weeks. The guard is
+            # the key's absence: an empty schedule is not overwritten.
+            if incoming.get("schedule_type") == "even_odd":
+                if "schedule_even" not in stored:
+                    for week in ("schedule_even", "schedule_odd"):
+                        incoming.setdefault(
+                            week, copy.deepcopy(stored.get("schedule", {}))
+                        )
+            incoming.pop("calendar_config", None)
+            # T-11-06 (ASVS V5): only calendar entities and known meanings
+            # are stored.
+            calendars = dict(stored.get("calendars") or {})
+            sent = incoming.pop("calendars", {})
+            if not isinstance(sent, dict):
+                sent = {"": None}
+            for calendar_id, raw in sent.items():
+                calendar = normalise_calendar(raw)
+                if calendar is None or not calendar_id:
+                    raise ConfigInvalid("Invalid calendar")
+                calendars[calendar_id] = calendar
+            unknown = unknown_calendar_ids(
+                [incoming, *schedule_periods(incoming)], calendars
+            )
+            if unknown:
+                raise ConfigInvalid(
+                    f"Unknown calendar_id: {', '.join(sorted(unknown))}"
+                )
+            if calendars:
+                incoming["calendars"] = calendars
+            # D-02: the old name of wakeup_advance_minutes.
+            if "preheat_lead_minutes" in incoming:
+                incoming["wakeup_advance_minutes"] = incoming.pop(
+                    "preheat_lead_minutes"
+                )
+            if "wakeup_advance_minutes" in incoming:
+                if not _is_minutes(incoming["wakeup_advance_minutes"]):
+                    del incoming["wakeup_advance_minutes"]
+            person = config.setdefault("persons", {}).setdefault(person_id, {})
+            person.update(incoming)
+            prune_calendars(person)
+
+        await self._write(_change, person_mode=mode_change)

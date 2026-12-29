@@ -2090,6 +2090,14 @@ async def test_ws_failed_save_rolls_back(hass, hass_ws_client, monkeypatch):
     client = await hass_ws_client()
     msg = await _send(client, {"type": f"{DOMAIN}/create_zone", "name": "Up"})
     zone_id = msg["result"]["zone_id"]
+    # Not the default, for the reset to have something to lose.
+    await _send(
+        client,
+        {
+            "type": f"{DOMAIN}/set_period_temperatures",
+            "temperatures": dict(DEFAULT_PERIOD_TEMPERATURES, comfort=24),
+        },
+    )
     store = entry.runtime_data.store
     monkeypatch.setattr(
         store, "async_save", AsyncMock(side_effect=ValueError("disk full"))
@@ -2122,6 +2130,17 @@ async def test_ws_failed_save_rolls_back(hass, hass_ws_client, monkeypatch):
             "target": "global",
         },
         {"type": "delete_zone", "zone_id": zone_id},
+        {
+            "type": "set_period_temperatures",
+            "temperatures": dict(DEFAULT_PERIOD_TEMPERATURES, comfort=25),
+        },
+        {"type": "reset_period_temperatures"},
+        {"type": "set_time_program", "program": _week_program("comfort")},
+        {
+            "type": "set_person_config",
+            "person_id": "person.alice",
+            "config": {"mode": "force_present"},
+        },
         {"type": "set_alignment_config", "enabled": True},
         {"type": "set_boiler_config", "entity_id": "switch.boiler"},
         {
