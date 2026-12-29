@@ -19,8 +19,7 @@ Registers 20 WebSocket commands for the panel ↔ backend protocol:
   default_zone.mode (D-08)
 - set_zone_preheat: sets preheat_enabled at zone scope (GAP-01; zone_id="default"
   writes default_zone.preheat_enabled — D-11)
-- delete_zone: migrates rooms to Default Zone (pop), removes zone, CR-01 snapshot
-  rollback
+- delete_zone: migrates rooms to Default Zone and removes the zone
 - set_zone_time_program: validates program via validate_daily_program before any
   mutation
 - reset_zone_time_program: restores zone time_program from 'default' or 'global'
@@ -48,9 +47,8 @@ Removed in Phase 14 (D-08/D-09):
 - reset_time_program: use reset_zone_time_program(zone_id="default") instead
 
 All handlers access state via the entry closure (never hass.data[DOMAIN]).
-Write handlers follow the write-then-evaluate pattern:
-  mutate runtime_config → store.async_save → send_result → coordinator.async_evaluate (background).
-Exception: set_alignment_config does NOT trigger async_evaluate (RESEARCH Pitfall 4).
+No handler writes the configuration: each asks ConfigManager for the change,
+and _async_reply turns its outcome into the reply.
 
 Security:
 - T-03-04: vol.In/vol.Coerce schema gates reject invalid payloads before handler runs
@@ -58,30 +56,19 @@ Security:
 - T-03-06: HA WebSocket auth gate handles unauthenticated access (not our concern)
 - T-03-07: get_status reads only configured sensor entity IDs; every hass.states.get
            result is guarded for None before reading state
-- T-03-09: write handlers mutate only targeted sub-keys; DEFAULT_CONFIG never imported
-- T-05-06: delete_zone pops room zone_ids BEFORE deleting the zone entry (Pitfall 1)
-- T-05-07: delete_zone CR-01 snapshots both zones AND rooms before mutation
-- T-05-08: set_zone_time_program validates BEFORE any runtime_config mutation (Pitfall 6)
-- T-05-09: reset_zone_time_program uses copy.deepcopy for both target branches (Pitfall 2)
-- T-05-11: delete_zone uses pop() never assigns None — sparse D-06 model preserved
 - T-09-01: set_alignment_config vol.Required("enabled"): bool rejects non-bool
            payloads before handler runs (T-03-04 parity)
-- T-13-04: set_matter_mapping filters matter_entity_ids to climate.* strings
-           before storage (Pitfall 7 — non-climate entity_ids silently dropped)
 """
 
 from __future__ import annotations
 
-import copy
 import logging
-import uuid
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 if TYPE_CHECKING:
@@ -90,12 +77,7 @@ if TYPE_CHECKING:
 from .boiler import boiler_candidates
 from .config_manager import ConfigInvalid, ConfigNotFound
 from .const import (
-    BOILER_DOMAINS,
     BOILER_MAX_MIN_MINUTES,
-    DEFAULT_BOILER_MIN_OFF_MINUTES,
-    DEFAULT_BOILER_MIN_ON_MINUTES,
-    DEFAULT_BOILER_OFF_HVAC_MODE,
-    DEFAULT_BOILER_ON_HVAC_MODE,
     DOMAIN,
     PERIOD_COMFORT,
     PERIOD_FROST_PROTECTION,
@@ -105,10 +87,6 @@ from .const import (
     VALID_MODES,
     VALID_ABSENCE_SETBACKS,
     VALID_PRESENCE_PERIOD_KINDS,
-)
-from .schedule import (
-    period_bounds,
-    validate_presence_periods,
 )
 from .trv import is_trv_entity
 from .vendors import cloud_polling, pairable_entities, suggest_mappings
@@ -733,23 +711,14 @@ def _make_ws_set_preheat_return(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Persist the pre-heat cap before the return from an absence."""
-        config = entry.runtime_data.runtime_config
-        old_value = config.get("preheat_return_max_lead_minutes")
-        config["preheat_return_max_lead_minutes"] = msg["max_lead_minutes"]
-        try:
-            await entry.runtime_data.store.async_save(config)
-        except Exception as exc:  # noqa: BLE001
-            if old_value is None:
-                config.pop("preheat_return_max_lead_minutes", None)
-            else:
-                config["preheat_return_max_lead_minutes"] = old_value
-            connection.send_error(
-                msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
-            )
-            return
-        connection.send_result(msg["id"], {"success": True})
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
+        """Store the pre-heat cap before the return from an absence."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.set_preheat_return(
+                msg["max_lead_minutes"]
+            ),
+        )
 
     return ws_set_preheat_return
 
@@ -769,30 +738,12 @@ def _make_ws_set_alignment_config(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Persist alignment_enabled toggle to runtime_config.
-
-        T-09-01: vol.Required("enabled"): bool in the schema rejects non-bool
-                 payloads before the handler runs (T-03-04 parity).
-        T-09-02: sensor and TRV entity_ids are read server-side from
-                 runtime_config["rooms"] — never from the WS payload.
-        No async_evaluate trigger — alignment runs on the next scheduled
-        cycle (RESEARCH Pitfall 4).
-        """
-        old_value = entry.runtime_data.runtime_config.get("alignment_enabled")
-        entry.runtime_data.runtime_config["alignment_enabled"] = msg["enabled"]
-        try:
-            await entry.runtime_data.store.async_save(
-                entry.runtime_data.runtime_config
-            )
-        except Exception as exc:  # noqa: BLE001
-            entry.runtime_data.runtime_config["alignment_enabled"] = old_value
-            connection.send_error(
-                msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
-            )
-            return
-        connection.send_result(msg["id"], {"success": True})
-        # NOTE: no async_evaluate trigger — alignment runs on the
-        # next scheduled cycle (RESEARCH Pitfall 4)
+        """Enable or disable sensor alignment (T-09-01: bool only)."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.set_alignment(msg["enabled"]),
+        )
 
     return ws_set_alignment_config
 
@@ -939,37 +890,20 @@ def _make_ws_set_matter_mapping(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Store or remove the Matter entities paired with an entity.
-
-        T-13-04: filter matter_entity_ids to climate.* strings only before
-        storing (Pitfall 7 — rejects sensor.* and other non-climate domains).
-        D-01 sparse model: empty filtered list pops the key (never stored
-        as []).  D-16: refresh coordinator listeners atomically after persist.
-        """
-        matter_eids = [
-            e
-            for e in msg["matter_entity_ids"]
-            if isinstance(e, str) and e.startswith("climate.")
-        ]
-        mappings = entry.runtime_data.runtime_config.setdefault(
-            "matter_mappings", {}
+        """Store or remove the Matter entities paired with an entity."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.set_matter_mapping(
+                msg["entity_id"], msg["matter_entity_ids"]
+            ),
         )
-        if matter_eids:
-            mappings[msg["entity_id"]] = matter_eids
-        else:
-            # D-01 sparse: absent key = no mapping; never store []
-            mappings.pop(msg["entity_id"], None)
-        await entry.runtime_data.store.async_save(
-            entry.runtime_data.runtime_config
-        )
-        connection.send_result(msg["id"], {"success": True})
-        # D-16: refresh listeners atomically with config change
+        # D-16: watch the newly paired entities.
         coordinator = entry.runtime_data.coordinator
         if coordinator is not None:
             hass.async_create_task(
                 coordinator._async_refresh_alignment_listeners()
             )
-            hass.async_create_task(coordinator.async_evaluate())
 
     return ws_set_matter_mapping
 
@@ -1000,73 +934,6 @@ def _make_ws_suggest_matter_mappings(
 # ---------------------------------------------------------------------------
 
 
-_BOILER_READING_SENSORS = (
-    "outdoor_temperature_entity_id",
-    "flow_temperature_entity_id",
-)
-
-
-def _with_boiler_hvac_defaults(hass: HomeAssistant, msg: dict) -> dict:
-    """The payload with the omitted climate hvac modes filled in.
-
-    Taken from the entity's own hvac_modes, like the panel does: on is
-    "heat", else its first mode other than "off" (ViCare: off / auto);
-    off is "off". An entity without such a mode (offline: no hvac_modes)
-    leaves it None, refused by _boiler_config_error, rather than a
-    default the boiler would reject at each switch (2026-12-07).
-    """
-    entity_id = msg["entity_id"]
-    if not entity_id.startswith("climate."):
-        return msg
-    state = hass.states.get(entity_id)
-    modes = (state.attributes.get("hvac_modes") or []) if state else []
-    msg = dict(msg)
-    if "on_hvac_mode" not in msg:
-        msg["on_hvac_mode"] = (
-            DEFAULT_BOILER_ON_HVAC_MODE
-            if DEFAULT_BOILER_ON_HVAC_MODE in modes
-            else next(
-                (m for m in modes if m != DEFAULT_BOILER_OFF_HVAC_MODE),
-                None,
-            )
-        )
-    if "off_hvac_mode" not in msg:
-        msg["off_hvac_mode"] = (
-            DEFAULT_BOILER_OFF_HVAC_MODE
-            if DEFAULT_BOILER_OFF_HVAC_MODE in modes
-            else None
-        )
-    return msg
-
-
-def _boiler_config_error(hass: HomeAssistant, msg: dict) -> str | None:
-    """Validate a set_boiler_config payload against the live entity.
-
-    A climate payload has its hvac modes filled in already
-    (_with_boiler_hvac_defaults).
-    """
-    entity_id = msg["entity_id"]
-    if entity_id.split(".", 1)[0] not in BOILER_DOMAINS:
-        return f"Boiler must be one of: {', '.join(BOILER_DOMAINS)}"
-    state = hass.states.get(entity_id)
-    if state is None:
-        return f"Unknown entity: {entity_id}"
-    for key in _BOILER_READING_SENSORS:
-        sensor = msg.get(key)
-        if sensor and not sensor.startswith("sensor."):
-            return f"{key} must be a sensor"
-    if not entity_id.startswith("climate."):
-        return None
-    hvac_modes = state.attributes.get("hvac_modes") or []
-    for key in ("on_hvac_mode", "off_hvac_mode"):
-        mode = msg.get(key)
-        if mode is None:
-            return f"No hvac mode of {entity_id} for {key}: pick one"
-        if mode not in hvac_modes:
-            return f"{mode} is not a hvac mode of {entity_id}"
-    return None
-
-
 def _make_ws_set_boiler_config(entry: ClimateManagerConfigEntry):
     """Factory: create set_boiler_config handler."""
 
@@ -1090,79 +957,14 @@ def _make_ws_set_boiler_config(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Set (entity_id) or clear (entity_id=None) the boiler.
-
-        The hvac modes only apply to a climate entity and must be among its
-        hvac_modes. Rolls back runtime_config if the save fails.
-        """
-        config = entry.runtime_data.runtime_config
-        old_value = copy.deepcopy(config.get("boiler"))
-        if msg["entity_id"] is None:
-            config.pop("boiler", None)
-        else:
-            msg = _with_boiler_hvac_defaults(hass, msg)
-            error = _boiler_config_error(hass, msg)
-            if error is not None:
-                connection.send_error(
-                    msg["id"], websocket_api.ERR_INVALID_FORMAT, error
-                )
-                return
-            boiler = {
-                "entity_id": msg["entity_id"],
-                "min_on_minutes": msg.get(
-                    "min_on_minutes", DEFAULT_BOILER_MIN_ON_MINUTES
-                ),
-                "min_off_minutes": msg.get(
-                    "min_off_minutes", DEFAULT_BOILER_MIN_OFF_MINUTES
-                ),
-            }
-            if msg["entity_id"].startswith("climate."):
-                boiler["on_hvac_mode"] = msg["on_hvac_mode"]
-                boiler["off_hvac_mode"] = msg["off_hvac_mode"]
-            # Optional sensors recorded with each pre-heat sample.
-            for key in _BOILER_READING_SENSORS:
-                if msg.get(key):
-                    boiler[key] = msg[key]
-            config["boiler"] = boiler
-        try:
-            await entry.runtime_data.store.async_save(config)
-        except Exception as exc:  # noqa: BLE001
-            if old_value is None:
-                config.pop("boiler", None)
-            else:
-                config["boiler"] = old_value
-            connection.send_error(
-                msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
-            )
-            return
-        connection.send_result(msg["id"], {"success": True})
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
+        """Set (entity_id) or clear (entity_id=None) the boiler."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.set_boiler(hass, msg),
+        )
 
     return ws_set_boiler_config
-
-
-async def _async_save_presence_periods(
-    hass: HomeAssistant,
-    entry: ClimateManagerConfigEntry,
-    connection: websocket_api.ActiveConnection,
-    msg: dict,
-    periods: list,
-    result: dict,
-) -> None:
-    """Save the new presence periods, rolling back on failure."""
-    config = entry.runtime_data.runtime_config
-    old_periods = config.get("presence_periods", [])
-    config["presence_periods"] = periods
-    try:
-        await entry.runtime_data.store.async_save(config)
-    except Exception as exc:  # noqa: BLE001
-        config["presence_periods"] = old_periods
-        connection.send_error(
-            msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
-        )
-        return
-    connection.send_result(msg["id"], result)
-    hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
 
 
 def _make_ws_set_presence_period(entry: ClimateManagerConfigEntry):
@@ -1187,59 +989,16 @@ def _make_ws_set_presence_period(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Create (no period_id) or replace a presence / absence period.
-
-        The resulting list is validated as a whole (bounds, kinds,
-        overlaps between periods sharing a person) before any mutation; a
-        return already past is refused, the period would be pruned at
-        once.
-        """
-        config = entry.runtime_data.runtime_config
-        periods: list = list(config.get("presence_periods") or [])
-        period_id = msg.get("period_id")
-        period = {
-            "id": period_id or uuid.uuid4().hex,
-            "kind": msg["kind"],
-            "start": msg["start"],
-            "end": msg["end"],
-        }
-        if "person_ids" in msg:
-            period["person_ids"] = sorted(set(msg["person_ids"]))
-        if "setback" in msg:
-            period["setback"] = msg["setback"]
-        index = next(
-            (i for i, p in enumerate(periods) if p.get("id") == period_id),
-            None,
-        )
-        if period_id is not None and index is None:
-            connection.send_error(
-                msg["id"],
-                websocket_api.ERR_NOT_FOUND,
-                f"Presence period {period_id!r} not found",
-            )
-            return
-        if index is None:
-            periods.append(period)
-        else:
-            periods[index] = period
-        valid, error = validate_presence_periods(periods)
-        if valid:
-            now = dt_util.now()
-            if period_bounds(period, now.tzinfo)[1] <= now:
-                valid, error = False, "The period has already ended"
-        if not valid:
-            connection.send_error(
-                msg["id"], websocket_api.ERR_INVALID_FORMAT, error
-            )
-            return
-        periods.sort(key=lambda p: p["start"])
-        await _async_save_presence_periods(
-            hass,
-            entry,
+        """Create (no period_id) or replace a presence / absence period."""
+        keys = ("kind", "start", "end", "person_ids", "setback")
+        await _async_reply(
             connection,
             msg,
-            periods,
-            {"success": True, "period_id": period["id"]},
+            entry.runtime_data.config.save_presence_period(
+                {key: msg[key] for key in keys if key in msg},
+                msg.get("period_id"),
+            ),
+            lambda period_id: {"success": True, "period_id": period_id},
         )
 
     return ws_set_presence_period
@@ -1261,18 +1020,10 @@ def _make_ws_delete_presence_period(entry: ClimateManagerConfigEntry):
         msg: dict,
     ) -> None:
         """Remove a presence / absence period by id."""
-        config = entry.runtime_data.runtime_config
-        old: list = config.get("presence_periods") or []
-        periods = [p for p in old if p.get("id") != msg["period_id"]]
-        if len(periods) == len(old):
-            connection.send_error(
-                msg["id"],
-                websocket_api.ERR_NOT_FOUND,
-                f"Presence period {msg['period_id']!r} not found",
-            )
-            return
-        await _async_save_presence_periods(
-            hass, entry, connection, msg, periods, {"success": True}
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.delete_presence_period(msg["period_id"]),
         )
 
     return ws_delete_presence_period

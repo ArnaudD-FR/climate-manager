@@ -2154,6 +2154,11 @@ async def test_ws_failed_save_rolls_back(hass, hass_ws_client, monkeypatch):
             "room_id": "kitchen",
             "config": {"zone_id": zone_id},
         },
+        {
+            "type": "set_matter_mapping",
+            "entity_id": "climate.tado_lr",
+            "matter_entity_ids": ["climate.valve1"],
+        },
     ):
         before = copy.deepcopy(entry.runtime_data.runtime_config)
         payload = dict(payload, type=f"{DOMAIN}/{payload['type']}")

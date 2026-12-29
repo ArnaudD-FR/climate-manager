@@ -9,9 +9,14 @@ ClimateManagerData.runtime_config directly.
 
 import asyncio
 import copy
+import logging
 import uuid
 from collections.abc import Callable
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from .calendars import (
     normalise_calendar,
@@ -21,14 +26,26 @@ from .calendars import (
 )
 from .const import (
     _DEFAULT_DAILY_PROGRAM,
+    BOILER_DOMAINS,
+    DEFAULT_BOILER_MIN_OFF_MINUTES,
+    DEFAULT_BOILER_MIN_ON_MINUTES,
+    DEFAULT_BOILER_OFF_HVAC_MODE,
+    DEFAULT_BOILER_ON_HVAC_MODE,
     DEFAULT_PERIOD_TEMPERATURES,
     MODE_TIME_PROGRAM,
 )
-from .schedule import validate_daily_program
+from .schedule import (
+    period_bounds,
+    validate_daily_program,
+    validate_presence_periods,
+)
 from .storage import validate_zone_assignment
 
 if TYPE_CHECKING:
     from . import ClimateManagerData
+
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class ConfigNotFound(Exception):
@@ -52,6 +69,78 @@ def _zone(config: dict, zone_id: str) -> dict:
 def _is_minutes(value: Any) -> bool:
     """A whole number of minutes, up to 8 hours."""
     return type(value) is int and 0 <= value <= 480
+
+
+_BOILER_READING_SENSORS = (
+    "outdoor_temperature_entity_id",
+    "flow_temperature_entity_id",
+)
+
+
+def _with_boiler_hvac_defaults(hass: HomeAssistant, msg: dict) -> dict:
+    """The payload with the omitted climate hvac modes filled in.
+
+    Taken from the entity's own hvac_modes, like the panel does: on is
+    "heat", else its first mode other than "off" (ViCare: off / auto);
+    off is "off". An entity without such a mode (offline: no hvac_modes)
+    leaves it None, refused by _boiler_config_error, rather than a
+    default the boiler would reject at each switch (2026-12-07).
+    """
+    entity_id = msg["entity_id"]
+    if not entity_id.startswith("climate."):
+        return msg
+    state = hass.states.get(entity_id)
+    modes = (state.attributes.get("hvac_modes") or []) if state else []
+    msg = dict(msg)
+    if "on_hvac_mode" not in msg:
+        msg["on_hvac_mode"] = (
+            DEFAULT_BOILER_ON_HVAC_MODE
+            if DEFAULT_BOILER_ON_HVAC_MODE in modes
+            else next(
+                (m for m in modes if m != DEFAULT_BOILER_OFF_HVAC_MODE),
+                None,
+            )
+        )
+    if "off_hvac_mode" not in msg:
+        msg["off_hvac_mode"] = (
+            DEFAULT_BOILER_OFF_HVAC_MODE
+            if DEFAULT_BOILER_OFF_HVAC_MODE in modes
+            else None
+        )
+    return msg
+
+
+def _boiler_config_error(hass: HomeAssistant, msg: dict) -> str | None:
+    """Validate a set_boiler_config payload against the live entity.
+
+    A climate payload has its hvac modes filled in already
+    (_with_boiler_hvac_defaults).
+    """
+    entity_id = msg["entity_id"]
+    if entity_id.split(".", 1)[0] not in BOILER_DOMAINS:
+        return f"Boiler must be one of: {', '.join(BOILER_DOMAINS)}"
+    state = hass.states.get(entity_id)
+    if state is None:
+        return f"Unknown entity: {entity_id}"
+    for key in _BOILER_READING_SENSORS:
+        sensor = msg.get(key)
+        if sensor and not sensor.startswith("sensor."):
+            return f"{key} must be a sensor"
+    if not entity_id.startswith("climate."):
+        return None
+    hvac_modes = state.attributes.get("hvac_modes") or []
+    for key in ("on_hvac_mode", "off_hvac_mode"):
+        mode = msg.get(key)
+        if mode is None:
+            return f"No hvac mode of {entity_id} for {key}: pick one"
+        if mode not in hvac_modes:
+            return f"{mode} is not a hvac mode of {entity_id}"
+    return None
+
+
+def _ongoing(periods: list, now: datetime) -> list:
+    """The presence periods that have not ended."""
+    return [p for p in periods if period_bounds(p, now.tzinfo)[1] > now]
 
 
 class ConfigManager:
@@ -301,3 +390,180 @@ class ConfigManager:
             prune_calendars(person)
 
         await self._write(_change, person_mode=mode_change)
+
+    # ------------------------------------------------------------------
+    # Presence and absence periods
+    # ------------------------------------------------------------------
+
+    async def save_presence_period(
+        self, values: dict, period_id: str | None = None
+    ) -> str:
+        """Create (no period_id) or replace a period; returns its id.
+
+        values: kind, start, end and, optionally, person_ids (absent =
+        everyone) and setback. The resulting list is validated as a whole
+        (bounds, kinds, overlaps between periods sharing a person); a
+        return already past is refused, the period would be pruned at
+        once.
+        """
+        period = {"id": period_id or uuid.uuid4().hex, **values}
+        if "person_ids" in period:
+            period["person_ids"] = sorted(set(period["person_ids"]))
+
+        def _change(config: dict) -> str:
+            periods = list(config.get("presence_periods") or [])
+            if period_id is None:
+                periods.append(period)
+            else:
+                ids = [p.get("id") for p in periods]
+                if period_id not in ids:
+                    raise ConfigNotFound(
+                        f"Presence period {period_id!r} not found"
+                    )
+                periods[ids.index(period_id)] = period
+            valid, error = validate_presence_periods(periods)
+            if not valid:
+                raise ConfigInvalid(error)
+            now = dt_util.now()
+            if period_bounds(period, now.tzinfo)[1] <= now:
+                raise ConfigInvalid("The period has already ended")
+            periods.sort(key=lambda p: p["start"])
+            config["presence_periods"] = periods
+            return period["id"]
+
+        return await self._write(_change)
+
+    async def delete_presence_period(self, period_id: str) -> None:
+        """Remove a period by id."""
+
+        def _change(config: dict) -> None:
+            old = config.get("presence_periods") or []
+            kept = [p for p in old if p.get("id") != period_id]
+            if len(kept) == len(old):
+                raise ConfigNotFound(f"Presence period {period_id!r} not found")
+            config["presence_periods"] = kept
+
+        await self._write(_change)
+
+    async def prune_presence_periods(self, now: datetime) -> list:
+        """Drop the periods that have ended; returns those left.
+
+        Called by the evaluation, which uses the result: no other one is
+        requested. A failed save leaves them stored, to be retried by the
+        next evaluation.
+        """
+        periods = self._data.runtime_config.get("presence_periods") or []
+        kept = _ongoing(periods, now)
+        if len(kept) == len(periods):
+            return periods
+
+        def _change(config: dict) -> list:
+            left = _ongoing(config.get("presence_periods") or [], now)
+            config["presence_periods"] = left
+            return left
+
+        _LOGGER.info(
+            "presence | %d period(s) ended, removed", len(periods) - len(kept)
+        )
+        try:
+            return await self._write(_change, evaluate=False)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Saving the pruned presence periods: %s", err)
+            return kept
+
+    # ------------------------------------------------------------------
+    # Pre-heat, alignment, Matter pairings and boiler
+    # ------------------------------------------------------------------
+
+    async def set_preheat_return(self, max_lead_minutes: int) -> None:
+        """Store the pre-heat cap before the return from an absence."""
+
+        def _change(config: dict) -> None:
+            config["preheat_return_max_lead_minutes"] = max_lead_minutes
+
+        await self._write(_change)
+
+    async def set_alignment(self, enabled: bool) -> None:
+        """Enable or disable sensor alignment.
+
+        No evaluation: alignment runs on the next scheduled cycle, so as
+        not to spend the vendor's cloud quota.
+        """
+
+        def _change(config: dict) -> None:
+            config["alignment_enabled"] = enabled
+
+        await self._write(_change, evaluate=False)
+
+    async def set_matter_mapping(
+        self, entity_id: str, matter_entity_ids: list
+    ) -> None:
+        """Store or remove the Matter entities paired with an entity.
+
+        Only climate entities are kept (T-13-04); none removes the key.
+        """
+        matter = [
+            e
+            for e in matter_entity_ids
+            if isinstance(e, str) and e.startswith("climate.")
+        ]
+
+        def _change(config: dict) -> None:
+            mappings = config.setdefault("matter_mappings", {})
+            if matter:
+                mappings[entity_id] = matter
+            else:
+                mappings.pop(entity_id, None)
+
+        await self._write(_change)
+
+    async def add_matter_mappings(self, suggestions: dict) -> bool:
+        """Add the pairings of entities that have none; True if any."""
+        current = self._data.runtime_config.get("matter_mappings", {})
+        if all(entity_id in current for entity_id in suggestions):
+            return False
+
+        def _change(config: dict) -> None:
+            mappings = config.setdefault("matter_mappings", {})
+            for entity_id, matter in suggestions.items():
+                mappings.setdefault(entity_id, matter)
+
+        await self._write(_change)
+        return True
+
+    async def set_boiler(self, hass: HomeAssistant, payload: dict) -> None:
+        """Set (entity_id) or clear (entity_id None) the boiler.
+
+        The hvac modes only apply to a climate entity and must be among
+        its hvac_modes.
+        """
+        boiler = None
+        if payload["entity_id"] is not None:
+            payload = _with_boiler_hvac_defaults(hass, payload)
+            error = _boiler_config_error(hass, payload)
+            if error is not None:
+                raise ConfigInvalid(error)
+            boiler = {
+                "entity_id": payload["entity_id"],
+                "min_on_minutes": payload.get(
+                    "min_on_minutes", DEFAULT_BOILER_MIN_ON_MINUTES
+                ),
+                "min_off_minutes": payload.get(
+                    "min_off_minutes", DEFAULT_BOILER_MIN_OFF_MINUTES
+                ),
+            }
+            if payload["entity_id"].startswith("climate."):
+                boiler["on_hvac_mode"] = payload["on_hvac_mode"]
+                boiler["off_hvac_mode"] = payload["off_hvac_mode"]
+            # Optional sensors recorded with each pre-heat sample.
+            for key in _BOILER_READING_SENSORS:
+                if payload.get(key):
+                    boiler[key] = payload[key]
+
+        def _change(config: dict) -> None:
+            if boiler is None:
+                config.pop("boiler", None)
+            else:
+                config["boiler"] = boiler
+
+        await self._write(_change)

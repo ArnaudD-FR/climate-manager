@@ -359,19 +359,8 @@ async def _async_auto_detect_matter_mappings(
     repeatedly — idempotent when nothing new is found.
     """
     suggestions = suggest_mappings(hass)
-    if not suggestions:
+    if not await entry.runtime_data.config.add_matter_mappings(suggestions):
         return
-    existing = entry.runtime_data.runtime_config.setdefault(
-        "matter_mappings", {}
-    )
-    changed = False
-    for entity_id, matter_ids in suggestions.items():
-        if entity_id not in existing:
-            existing[entity_id] = matter_ids
-            changed = True
-    if not changed:
-        return
-    await entry.runtime_data.store.async_save(entry.runtime_data.runtime_config)
     coordinator = entry.runtime_data.coordinator
     if coordinator is not None:
         await coordinator._async_refresh_alignment_listeners()

@@ -13,6 +13,7 @@ All tests use MockConfigEntry + hass fixture following the pattern from test_ini
 TRV states are seeded before setup; climate services are captured via async_mock_service.
 """
 
+import asyncio
 import datetime
 
 import pytest
@@ -2425,6 +2426,30 @@ async def test_align_for_room_unmapped_matter_uses_room_path(hass):
 # ---------------------------------------------------------------------------
 
 
+async def test_evaluation_prunes_ended_periods(hass):
+    """The pruning writes from inside an evaluation, without blocking it."""
+    from unittest.mock import AsyncMock
+
+    coordinator = _make_simple_coordinator(hass)
+    data = coordinator._data
+    data.coordinator = coordinator
+    data.store.async_save = AsyncMock()
+    data.runtime_config["presence_periods"] = [
+        {
+            "id": "ended",
+            "kind": "absent",
+            "start": "2020-01-01T08:00",
+            "end": "2020-01-02T18:30",
+        }
+    ]
+
+    await asyncio.wait_for(coordinator.async_evaluate(), 5)
+    await hass.async_block_till_done()
+
+    data.store.async_save.assert_awaited_once()
+    assert data.runtime_config["presence_periods"] == []
+
+
 async def test_ended_presence_periods_are_pruned_and_saved(hass):
     from unittest.mock import AsyncMock
 
@@ -2446,14 +2471,15 @@ async def test_ended_presence_periods_are_pruned_and_saved(hass):
     config["presence_periods"] = [ended, ongoing]
     now = datetime.datetime(2026, 11, 8, 12, 0)
 
-    kept = await coordinator._async_prune_presence_periods(config, now)
+    manager = coordinator._data.config
+    kept = await manager.prune_presence_periods(now)
 
     assert kept == [ongoing]
-    assert config["presence_periods"] == [ongoing]
+    assert coordinator._data.runtime_config["presence_periods"] == [ongoing]
     coordinator._data.store.async_save.assert_awaited_once()
 
     # Nothing left to prune: no save.
-    await coordinator._async_prune_presence_periods(config, now)
+    await manager.prune_presence_periods(now)
     coordinator._data.store.async_save.assert_awaited_once()
 
 

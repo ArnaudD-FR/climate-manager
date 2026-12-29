@@ -67,7 +67,6 @@ from .person import Person
 from .room import Room
 from .schedule import (
     household_setback,
-    period_bounds,
     presence_override,
 )
 from .trv import (
@@ -103,8 +102,8 @@ class ClimateManagerCoordinator:
 
         Args:
             hass: The Home Assistant instance.
-            data: The integration's runtime data (shared reference — mutations
-                  from Phase 3 WebSocket handlers are visible on the next tick).
+            data: The integration's runtime data. Its runtime_config is
+                  replaced by ConfigManager at each change.
         """
         self._hass = hass
         self._data = data
@@ -205,7 +204,7 @@ class ClimateManagerCoordinator:
         """Construct Zone/Person/Room/TRVGroup graphs from stored config.
 
         Called at __init__ and re-called when the config fingerprint changes
-        (i.e. a WS handler mutated runtime_config between ticks — T-16-13).
+        (i.e. ConfigManager put a new one in use — T-16-13).
         Domain objects are the SINGLE strong references so weakrefs in
         ZoneMode/PersonMode instances resolve correctly (Pitfall 1).
 
@@ -531,28 +530,6 @@ class ClimateManagerCoordinator:
                 self._eval_requested = False
                 await self._async_evaluate_once()
 
-    async def _async_prune_presence_periods(
-        self, config: dict, now: datetime
-    ) -> list:
-        """Drop the presence periods that have ended, and save.
-
-        Returns the periods left. A failed save keeps them pruned in
-        memory; the next config save persists it.
-        """
-        periods: list = config.get("presence_periods") or []
-        kept = [p for p in periods if period_bounds(p, now.tzinfo)[1] > now]
-        if len(kept) == len(periods):
-            return periods
-        config["presence_periods"] = kept
-        _LOGGER.info(
-            "presence | %d period(s) ended, removed", len(periods) - len(kept)
-        )
-        try:
-            await self._data.store.async_save(config)
-        except Exception as err:  # noqa: BLE001
-            _LOGGER.warning("Saving the pruned presence periods: %s", err)
-        return kept
-
     def _log_household_presence(self, periods: list, now: datetime) -> None:
         """Log a household period (covering everyone) starting or ending."""
         household = presence_override(periods, now)
@@ -586,13 +563,15 @@ class ClimateManagerCoordinator:
         config = self._data.runtime_config
         period_temperatures: dict[str, float] = config["period_temperatures"]
 
-        # T-16-13: rebuild domain objects when WS handler mutated runtime_config.
+        # T-16-13: rebuild domain objects when the configuration changed.
         # Fingerprint covers zones/persons/rooms structure; cheap hash comparison.
         new_fp = self._compute_config_fingerprint(config)
         if new_fp != self._config_fingerprint or self._rebuild_requested:
             self._build_domain_objects(config)
 
-        presence_periods = await self._async_prune_presence_periods(config, now)
+        presence_periods = await self._data.config.prune_presence_periods(now)
+        # Pruning replaces the configuration.
+        config = self._data.runtime_config
         self._log_household_presence(presence_periods, now)
 
         # D-09: build one EvalContext per cycle (OBS-01 / RESEARCH D-02).
