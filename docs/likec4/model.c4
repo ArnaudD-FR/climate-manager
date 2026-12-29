@@ -127,11 +127,15 @@ model {
   api -> storage 'saves changes'
   api -> coordinator 'triggers'
   coordinator -> domain 'evaluates'
-  coordinator -> preheat 'runs'
+  coordinator -> storage 'saves changes'
+  domain -> preheat 'learns and plans'
   coordinator -> boiler 'switches'
   coordinator -> alignment 'runs'
   coordinator -> entities 'notifies'
+  entities -> coordinator 'sets zone mode'
   alignment -> vendors 'reads and writes offsets'
+  boiler -> vendors 'brand specifics'
+  domain -> vendors 'reads boiler values'
   storage -> stores 'reads and writes'
   preheat -> stores 'learned values'
   alignment -> stores 'last offsets'
@@ -167,6 +171,6 @@ views {
     title 'Components of the integration'
     include *
     // The containers view shows what surrounds the integration.
-    exclude panel, stores, ha, cloud
+    exclude panel, ha, cloud
   }
 }
