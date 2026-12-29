@@ -9,9 +9,12 @@ ClimateManagerData.runtime_config directly.
 
 import asyncio
 import copy
+import uuid
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from .const import _DEFAULT_DAILY_PROGRAM, MODE_TIME_PROGRAM
+from .schedule import validate_daily_program
 from .storage import validate_zone_assignment
 
 if TYPE_CHECKING:
@@ -24,6 +27,16 @@ class ConfigNotFound(Exception):
 
 class ConfigInvalid(Exception):
     """The change is refused: the configuration would be inconsistent."""
+
+
+def _zone(config: dict, zone_id: str) -> dict:
+    """The zone's settings; "default" is the Default Zone (T-05-01)."""
+    if zone_id == "default":
+        return config["default_zone"]
+    zone = config.get("zones", {}).get(zone_id)
+    if zone is None:
+        raise ConfigNotFound(f"Zone {zone_id!r} not found")
+    return zone
 
 
 class ConfigManager:
@@ -64,3 +77,92 @@ class ConfigManager:
                     person_mode=person_mode,
                 )
             return result
+
+    # ------------------------------------------------------------------
+    # Zones
+    # ------------------------------------------------------------------
+
+    async def create_zone(self, name: str) -> dict:
+        """Add a Time program zone; returns it with its zone_id.
+
+        Its program starts as a copy of the Default Zone's.
+        """
+
+        def _change(config: dict) -> dict:
+            zone_id = str(uuid.uuid4())
+            zone = {
+                "name": name,
+                "mode": MODE_TIME_PROGRAM,
+                "time_program": copy.deepcopy(
+                    config["default_zone"]["time_program"]
+                ),
+            }
+            config.setdefault("zones", {})[zone_id] = zone
+            return {"zone_id": zone_id, **zone}
+
+        return await self._write(_change)
+
+    async def rename_zone(self, zone_id: str, name: str) -> None:
+        """Rename a zone."""
+
+        def _change(config: dict) -> None:
+            _zone(config, zone_id)["name"] = name
+
+        await self._write(_change)
+
+    async def set_zone_mode(self, zone_id: str, mode: str) -> None:
+        """Set a zone's mode (panel and zone mode select entity)."""
+
+        def _change(config: dict) -> None:
+            _zone(config, zone_id)["mode"] = mode
+
+        await self._write(_change, zone_mode=(zone_id, mode))
+
+    async def set_zone_preheat(self, zone_id: str, enabled: bool) -> None:
+        """Enable or disable a zone's pre-heat."""
+
+        def _change(config: dict) -> None:
+            _zone(config, zone_id)["preheat_enabled"] = enabled
+
+        await self._write(_change)
+
+    async def set_zone_program(self, zone_id: str, program: dict) -> None:
+        """Store a zone's time program, once validated (T-05-08)."""
+        ok, error = validate_daily_program(program)
+        if not ok:
+            raise ConfigInvalid(error)
+
+        def _change(config: dict) -> None:
+            _zone(config, zone_id)["time_program"] = copy.deepcopy(program)
+
+        await self._write(_change)
+
+    async def reset_zone_program(self, zone_id: str, target: str) -> None:
+        """Reset a zone's program.
+
+        target "default" is the built-in program, "global" the Default
+        Zone's. The Default Zone always gets the built-in one.
+        """
+
+        def _change(config: dict) -> None:
+            zone = _zone(config, zone_id)
+            source = _DEFAULT_DAILY_PROGRAM
+            if target == "global" and zone_id != "default":
+                source = config["default_zone"]["time_program"]
+            zone["time_program"] = copy.deepcopy(source)
+
+        await self._write(_change)
+
+    async def delete_zone(self, zone_id: str) -> None:
+        """Delete a custom zone; its rooms move to the Default Zone."""
+
+        def _change(config: dict) -> None:
+            if zone_id not in config.get("zones", {}):
+                raise ConfigNotFound(f"Zone {zone_id!r} not found")
+            # D-06: the key is removed, never set to None.
+            for room in config.get("rooms", {}).values():
+                if room.get("zone_id") == zone_id:
+                    del room["zone_id"]
+            del config["zones"][zone_id]
+
+        await self._write(_change)

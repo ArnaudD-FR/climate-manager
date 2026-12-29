@@ -389,42 +389,6 @@ class ClimateManagerCoordinator:
         for update_callback in list(self._listeners):
             update_callback()
 
-    async def async_set_zone_mode(self, zone_id: str, mode: str) -> None:
-        """Set a zone's mode, persist it, and schedule a re-evaluation.
-
-        Shared by the set_zone_mode WS command and the zone mode select
-        entity. zone_id="default" writes runtime_config["default_zone"]
-        (T-05-01 sentinel checked before any zones{} lookup).
-
-        Raises:
-            KeyError: zone_id is neither "default" nor a custom zone.
-            Exception: store.async_save failure (config rolled back).
-        """
-        runtime_config = self._data.runtime_config
-        # Capture live Zone BEFORE any await so the periodic async_evaluate
-        # timer cannot rebuild self._zones between mutation and change_mode.
-        live_zone = self._zones.get(zone_id)
-        if zone_id == "default":
-            zone_cfg = runtime_config["default_zone"]
-        else:
-            zones_cfg = runtime_config.get("zones", {})
-            if zone_id not in zones_cfg:
-                raise KeyError(zone_id)
-            zone_cfg = zones_cfg[zone_id]
-        old_mode = zone_cfg.get("mode")
-        zone_cfg["mode"] = mode
-        try:
-            await self._data.store.async_save(runtime_config)
-        except Exception:
-            zone_cfg["mode"] = old_mode
-            raise
-        # Emit OBS-01 mode-change log on the live Zone (captured pre-await).
-        if live_zone is not None:
-            live_zone.change_mode(mode)
-        # async_evaluate re-derives _last_zone_periods/_last_room_periods
-        # and notifies status subscribers + entities once done.
-        self._hass.async_create_task(self.async_evaluate())
-
     @callback
     def config_changed(
         self,

@@ -3,7 +3,7 @@
 
 The select state is the zone mode stored in runtime_config, so every mode
 change (panel WS command or this entity) lands in the recorder history.
-Selecting an option goes through coordinator.async_set_zone_mode — the
+Selecting an option goes through ConfigManager.set_zone_mode — the
 same persist + OBS-01 log + re-evaluate path as the set_zone_mode WS
 command.
 """
@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .config_manager import ConfigNotFound
 from .const import VALID_MODES
 from .entity import (
     ClimateManagerEntity,
@@ -86,8 +87,10 @@ class ZoneModeSelect(ClimateManagerEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Persist the new zone mode and trigger a re-evaluation."""
         try:
-            await self.coordinator.async_set_zone_mode(self._zone_id, option)
-        except KeyError as err:
+            await self._entry.runtime_data.config.set_zone_mode(
+                self._zone_id, option
+            )
+        except ConfigNotFound as err:
             raise HomeAssistantError(
                 f"Zone {self._zone_id!r} not found"
             ) from err

@@ -73,8 +73,10 @@ Security:
 from __future__ import annotations
 
 import copy
+import logging
 import uuid
-from typing import TYPE_CHECKING
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
@@ -86,6 +88,7 @@ if TYPE_CHECKING:
     from . import ClimateManagerConfigEntry
 
 from .boiler import boiler_candidates
+from .config_manager import ConfigInvalid, ConfigNotFound
 from .calendars import (
     normalise_calendar,
     prune_calendars,
@@ -101,7 +104,6 @@ from .const import (
     DEFAULT_BOILER_ON_HVAC_MODE,
     DEFAULT_PERIOD_TEMPERATURES,
     DOMAIN,
-    MODE_TIME_PROGRAM,
     PERIOD_COMFORT,
     PERIOD_FROST_PROTECTION,
     PERIOD_NORMAL,
@@ -110,15 +112,15 @@ from .const import (
     VALID_MODES,
     VALID_ABSENCE_SETBACKS,
     VALID_PRESENCE_PERIOD_KINDS,
-    _DEFAULT_DAILY_PROGRAM,
 )
 from .schedule import (
     period_bounds,
-    validate_daily_program,
     validate_presence_periods,
 )
 from .trv import is_trv_entity
 from .vendors import cloud_polling, pairable_entities, suggest_mappings
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _friendly_name(hass: HomeAssistant, entity_id: str) -> str:
@@ -244,6 +246,30 @@ def _make_ws_get_status(entry: ClimateManagerConfigEntry):
     return ws_get_status
 
 
+async def _async_reply(
+    connection: websocket_api.ActiveConnection,
+    msg: dict,
+    change: Awaitable,
+    result: Callable[[Any], dict] = lambda _: {"success": True},
+) -> None:
+    """Await a ConfigManager change and send its outcome."""
+    try:
+        value = await change
+    except ConfigNotFound as err:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, str(err))
+    except ConfigInvalid as err:
+        connection.send_error(
+            msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err)
+        )
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.error("Saving the configuration: %s", err)
+        connection.send_error(
+            msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err)
+        )
+    else:
+        connection.send_result(msg["id"], result(value))
+
+
 def _make_ws_get_config(entry: ClimateManagerConfigEntry):
     """Factory: create get_config handler."""
 
@@ -357,28 +383,14 @@ def _make_ws_set_time_program(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Validate and persist the global per-day time program.
-
-        T-03-05: validate_daily_program gate — sends error and returns BEFORE any
-                 save/evaluate if the program is invalid. Invalid programs are never persisted.
-        """
-        ok, err = validate_daily_program(msg["program"])
-        if not ok:
-            connection.send_error(
-                msg["id"], websocket_api.ERR_INVALID_FORMAT, err
-            )
-            return  # T-03-05: return BEFORE save/evaluate
-
-        # Phase 14 (D-01): the default zone time program lives under
-        # default_zone["time_program"] (flat key removed in D-01).
-        entry.runtime_data.runtime_config["default_zone"]["time_program"] = msg[
-            "program"
-        ]
-        await entry.runtime_data.store.async_save(
-            entry.runtime_data.runtime_config
+        """Validate and store the Default Zone's time program."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.set_zone_program(
+                "default", msg["program"]
+            ),
         )
-        connection.send_result(msg["id"], {"success": True})
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
 
     return ws_set_time_program
 
@@ -646,44 +658,13 @@ def _make_ws_create_zone(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Create a new heating zone, persist, and re-evaluate.
-
-        D-01: new zone mode defaults to MODE_TIME_PROGRAM.
-        D-02: time_program is a deepcopy of the current default_zone program.
-        D-03: returns full zone config {zone_id, name, mode, time_program}.
-        D-06: write-then-evaluate pattern.
-        Pitfall 1 (Phase 14): seed from default_zone["time_program"], not
-        from the old flat key (removed in D-01).
-        """
-        runtime_config = entry.runtime_data.runtime_config
-        zone_id = str(uuid.uuid4())
-        new_zone = {
-            "name": msg["name"],
-            "mode": MODE_TIME_PROGRAM,
-            "time_program": copy.deepcopy(
-                runtime_config["default_zone"]["time_program"]
-            ),
-        }
-        zones_backup = copy.deepcopy(runtime_config.get("zones", {}))
-        runtime_config.setdefault("zones", {})[zone_id] = new_zone
-        try:
-            await entry.runtime_data.store.async_save(runtime_config)
-        except Exception as exc:  # noqa: BLE001
-            runtime_config["zones"] = zones_backup
-            connection.send_error(
-                msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
-            )
-            return
-        connection.send_result(
-            msg["id"],
-            {
-                "zone_id": zone_id,
-                "name": new_zone["name"],
-                "mode": new_zone["mode"],
-                "time_program": new_zone["time_program"],
-            },
+        """Create a zone seeded with the Default Zone's program."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.create_zone(msg["name"]),
+            lambda zone: zone,
         )
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
 
     return ws_create_zone
 
@@ -704,46 +685,12 @@ def _make_ws_rename_zone(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Rename a zone (custom or Default Zone), persist, and re-evaluate.
-
-        D-11 (Phase 14): zone_id="default" routes to
-        runtime_config["default_zone"]["name"] (not the old flat
-        default_zone_name key).
-        T-05-01: the "default" sentinel is handled BEFORE zones dict access so
-                 the Default Zone never appears as a key in zones{}.
-        """
-        runtime_config = entry.runtime_data.runtime_config
-        if msg["zone_id"] == "default":
-            name_backup = runtime_config["default_zone"].get("name")
-            runtime_config["default_zone"]["name"] = msg["name"]
-            try:
-                await entry.runtime_data.store.async_save(runtime_config)
-            except Exception as exc:  # noqa: BLE001
-                runtime_config["default_zone"]["name"] = name_backup
-                connection.send_error(
-                    msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
-                )
-                return
-        else:
-            if msg["zone_id"] not in runtime_config.get("zones", {}):
-                connection.send_error(
-                    msg["id"],
-                    websocket_api.ERR_NOT_FOUND,
-                    f"Zone {msg['zone_id']!r} not found",
-                )
-                return
-            zones_backup = copy.deepcopy(runtime_config.get("zones", {}))
-            runtime_config["zones"][msg["zone_id"]]["name"] = msg["name"]
-            try:
-                await entry.runtime_data.store.async_save(runtime_config)
-            except Exception as exc:  # noqa: BLE001
-                runtime_config["zones"] = zones_backup
-                connection.send_error(
-                    msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
-                )
-                return
-        connection.send_result(msg["id"], {"success": True})
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
+        """Rename a zone; zone_id="default" is the Default Zone."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.rename_zone(msg["zone_id"], msg["name"]),
+        )
 
     return ws_rename_zone
 
@@ -764,34 +711,14 @@ def _make_ws_set_zone_mode(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Set a zone's mode (Default Zone or custom), persist, re-evaluate.
-
-        D-08 (Phase 14): zone_id="default" is now supported — writes to
-        runtime_config["default_zone"]["mode"] via T-05-01 sentinel pattern.
-        T-05-02: vol.In(VALID_MODES) schema gate rejects invalid modes before
-                 handler runs, regardless of zone_id value.
-        T-14-05: sentinel check before zones dict lookup so Default Zone is
-                 never confused with a custom zone UUID.
-        Logic lives in coordinator.async_set_zone_mode (shared with the
-        zone mode select entity).
-        """
-        try:
-            await entry.runtime_data.coordinator.async_set_zone_mode(
+        """Set a zone's mode; vol.In(VALID_MODES) gates it (T-05-02)."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.set_zone_mode(
                 msg["zone_id"], msg["mode"]
-            )
-        except KeyError:
-            connection.send_error(
-                msg["id"],
-                websocket_api.ERR_NOT_FOUND,
-                f"Zone {msg['zone_id']!r} not found",
-            )
-            return
-        except Exception as exc:  # noqa: BLE001
-            connection.send_error(
-                msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
-            )
-            return
-        connection.send_result(msg["id"], {"success": True})
+            ),
+        )
 
     return ws_set_zone_mode
 
@@ -822,49 +749,14 @@ def _make_ws_set_zone_preheat(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Set preheat_enabled on a zone (Default or custom), persist, re-eval.
-
-        T-05-01 pattern: "default" sentinel handled BEFORE zones dict access
-        so the Default Zone never appears as a key in zones{}.
-        """
-        runtime_config = entry.runtime_data.runtime_config
-        enabled = bool(msg["enabled"])  # defensive; vol already type-guards
-        if msg["zone_id"] == "default":
-            # D-11 (Phase 14): write to default_zone sub-dict (was flat key)
-            old_val = runtime_config["default_zone"].get("preheat_enabled")
-            runtime_config["default_zone"]["preheat_enabled"] = enabled
-            try:
-                await entry.runtime_data.store.async_save(runtime_config)
-            except Exception as exc:  # noqa: BLE001
-                runtime_config["default_zone"]["preheat_enabled"] = old_val
-                connection.send_error(
-                    msg["id"],
-                    websocket_api.ERR_UNKNOWN_ERROR,
-                    str(exc),
-                )
-                return
-        else:
-            if msg["zone_id"] not in runtime_config.get("zones", {}):
-                connection.send_error(
-                    msg["id"],
-                    websocket_api.ERR_NOT_FOUND,
-                    f"Zone {msg['zone_id']!r} not found",
-                )
-                return
-            zones_backup = copy.deepcopy(runtime_config.get("zones", {}))
-            runtime_config["zones"][msg["zone_id"]]["preheat_enabled"] = enabled
-            try:
-                await entry.runtime_data.store.async_save(runtime_config)
-            except Exception as exc:  # noqa: BLE001
-                runtime_config["zones"] = zones_backup
-                connection.send_error(
-                    msg["id"],
-                    websocket_api.ERR_UNKNOWN_ERROR,
-                    str(exc),
-                )
-                return
-        connection.send_result(msg["id"], {"success": True})
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
+        """Enable or disable a zone's pre-heat."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.set_zone_preheat(
+                msg["zone_id"], msg["enabled"]
+            ),
+        )
 
     return ws_set_zone_preheat
 
@@ -884,49 +776,12 @@ def _make_ws_delete_zone(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Delete a custom zone; migrate all rooms in it to the Default Zone.
-
-        T-05-06: rooms loop (pop) runs BEFORE del zones[zone_id] (Pitfall 1 ordering).
-        T-05-07: CR-01 snapshot of both zones AND rooms before any mutation; restore both on
-                 ValueError from store.async_save (validate_zone_assignment inside async_save).
-        T-05-11: room_cfg.pop("zone_id", None) — never assigns None (D-06 sparse model).
-        """
-        runtime_config = entry.runtime_data.runtime_config
-        zone_id = msg["zone_id"]
-
-        # Guard: zone must exist
-        if zone_id not in runtime_config.get("zones", {}):
-            connection.send_error(
-                msg["id"],
-                websocket_api.ERR_NOT_FOUND,
-                f"Zone {zone_id!r} not found",
-            )
-            return
-
-        # CR-01: snapshot BOTH zones and rooms before any mutation
-        zones_backup = copy.deepcopy(runtime_config.get("zones", {}))
-        rooms_backup = copy.deepcopy(runtime_config.get("rooms", {}))
-
-        # T-05-06: migrate rooms FIRST (pop zone_id), THEN remove zone entry (Pitfall 1)
-        for room_cfg in runtime_config.get("rooms", {}).values():
-            if room_cfg.get("zone_id") == zone_id:
-                room_cfg.pop("zone_id", None)  # T-05-11: pop, never assign None
-
-        del runtime_config["zones"][zone_id]
-
-        try:
-            await entry.runtime_data.store.async_save(runtime_config)
-        except ValueError as exc:
-            # CR-01: restore BOTH snapshots on failure
-            runtime_config["zones"] = zones_backup
-            runtime_config["rooms"] = rooms_backup
-            connection.send_error(
-                msg["id"], websocket_api.ERR_INVALID_FORMAT, str(exc)
-            )
-            return
-
-        connection.send_result(msg["id"], {"success": True})
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
+        """Delete a zone; its rooms move to the Default Zone."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.delete_zone(msg["zone_id"]),
+        )
 
     return ws_delete_zone
 
@@ -947,64 +802,14 @@ def _make_ws_set_zone_time_program(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Validate and persist the time program for a zone.
-
-        Handles zone_id="default" as a sentinel for the Default Zone
-        (D-09, T-05-01 pattern). Custom zone existence is checked first so
-        that a non-existent zone_id returns ERR_NOT_FOUND rather than
-        ERR_INVALID_FORMAT when both conditions are true.
-        Program validation runs BEFORE any mutation (Pitfall 6 / T-05-08).
-        """
-        runtime_config = entry.runtime_data.runtime_config
-
-        # Validate BEFORE any mutation (Pitfall 6 / T-05-08)
-        ok, err = validate_daily_program(msg["program"])
-        if not ok:
-            connection.send_error(
-                msg["id"], websocket_api.ERR_INVALID_FORMAT, err
-            )
-            return
-
-        if msg["zone_id"] == "default":
-            dz_backup = copy.deepcopy(
-                runtime_config["default_zone"]["time_program"]
-            )
-            runtime_config["default_zone"]["time_program"] = msg["program"]
-            try:
-                await entry.runtime_data.store.async_save(runtime_config)
-            except Exception as exc:  # noqa: BLE001
-                runtime_config["default_zone"]["time_program"] = dz_backup
-                connection.send_error(
-                    msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
-                )
-                return
-            connection.send_result(msg["id"], {"success": True})
-            hass.async_create_task(
-                entry.runtime_data.coordinator.async_evaluate()
-            )
-            return
-
-        # Custom zone — existence check first (most specific error)
-        if msg["zone_id"] not in runtime_config.get("zones", {}):
-            connection.send_error(
-                msg["id"],
-                websocket_api.ERR_NOT_FOUND,
-                f"Zone {msg['zone_id']!r} not found",
-            )
-            return
-
-        zones_backup = copy.deepcopy(runtime_config.get("zones", {}))
-        runtime_config["zones"][msg["zone_id"]]["time_program"] = msg["program"]
-        try:
-            await entry.runtime_data.store.async_save(runtime_config)
-        except Exception as exc:  # noqa: BLE001
-            runtime_config["zones"] = zones_backup
-            connection.send_error(
-                msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
-            )
-            return
-        connection.send_result(msg["id"], {"success": True})
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
+        """Validate and store a zone's time program."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.set_zone_program(
+                msg["zone_id"], msg["program"]
+            ),
+        )
 
     return ws_set_zone_time_program
 
@@ -1025,68 +830,14 @@ def _make_ws_reset_zone_time_program(entry: ClimateManagerConfigEntry):
         connection: websocket_api.ActiveConnection,
         msg: dict,
     ) -> None:
-        """Reset a zone's time_program from 'default' or 'global' target.
-
-        D-09 (Phase 14): zone_id="default" is now supported — resets
-        default_zone.time_program to _DEFAULT_DAILY_PROGRAM for both target
-        values (there is no separate "global" source after Phase 14 migration).
-        T-05-01: sentinel check before zones dict lookup (T-14-05 pattern).
-        T-05-09 / Pitfall 2: copy.deepcopy enforced for all branches so the
-        zone's program never shares list references with the source (module
-        constant or default_zone.time_program).
-        """
-        runtime_config = entry.runtime_data.runtime_config
-
-        if msg["zone_id"] == "default":
-            # D-09: Default Zone sentinel — reset default_zone.time_program.
-            # Both target="default" and target="global" reset to the module
-            # constant (after Phase 14 there is no separate global source).
-            zones_backup = copy.deepcopy(runtime_config.get("default_zone", {}))
-            runtime_config["default_zone"]["time_program"] = copy.deepcopy(
-                _DEFAULT_DAILY_PROGRAM
-            )
-            try:
-                await entry.runtime_data.store.async_save(runtime_config)
-            except Exception as exc:  # noqa: BLE001
-                runtime_config["default_zone"] = zones_backup
-                connection.send_error(
-                    msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
-                )
-                return
-        else:
-            if msg["zone_id"] not in runtime_config.get("zones", {}):
-                connection.send_error(
-                    msg["id"],
-                    websocket_api.ERR_NOT_FOUND,
-                    f"Zone {msg['zone_id']!r} not found",
-                )
-                return
-
-            zones_backup = copy.deepcopy(runtime_config.get("zones", {}))
-            if msg["target"] == "default":
-                # Pitfall 5: deepcopy the module constant, never assign directly
-                runtime_config["zones"][msg["zone_id"]]["time_program"] = (
-                    copy.deepcopy(_DEFAULT_DAILY_PROGRAM)
-                )
-            else:
-                # target == "global": deepcopy from default_zone.time_program
-                # (Phase 14 D-09: flat key removed; default_zone is the source)
-                runtime_config["zones"][msg["zone_id"]]["time_program"] = (
-                    copy.deepcopy(
-                        runtime_config["default_zone"]["time_program"]
-                    )
-                )
-
-            try:
-                await entry.runtime_data.store.async_save(runtime_config)
-            except Exception as exc:  # noqa: BLE001
-                runtime_config["zones"] = zones_backup
-                connection.send_error(
-                    msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(exc)
-                )
-                return
-        connection.send_result(msg["id"], {"success": True})
-        hass.async_create_task(entry.runtime_data.coordinator.async_evaluate())
+        """Reset a zone's program (see ConfigManager)."""
+        await _async_reply(
+            connection,
+            msg,
+            entry.runtime_data.config.reset_zone_program(
+                msg["zone_id"], msg["target"]
+            ),
+        )
 
     return ws_reset_zone_time_program
 
