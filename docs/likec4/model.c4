@@ -62,15 +62,7 @@ model {
 
   ha = external 'Home Assistant' {
     icon ./icons/home-assistant.svg
-    description 'Entities, registries, recorder'
-  }
-  devices = external 'Thermostat valves and boiler' {
-    icon bootstrap:thermometer-half
-    description 'climate, switch and input_boolean entities'
-  }
-  calendars = external 'Calendars' {
-    icon bootstrap:calendar3
-    description 'Calendar entities'
+    description 'Thermostats, boiler, calendars and persons as entities'
   }
   cloud = external 'Vendor clouds' {
     icon bootstrap:cloud
@@ -146,32 +138,26 @@ model {
 
   coordinator -> ha 'reads states'
   entities -> ha 'history and automations'
-  domain -> calendars 'reads events'
-  domain -> devices 'sets temperatures'
-  boiler -> devices 'turns on and off'
-  vendors -> cloud 'through the vendor integration'
-  cloud -> devices 'applies offsets'
+  domain -> ha 'reads calendar events, sets temperatures'
+  boiler -> ha 'turns on and off'
+  vendors -> ha 'calls the vendor integration'
+  ha -> cloud 'vendor integration'
 }
 
 views {
   view context {
     title 'System context'
-    include resident, cm, ha, devices, calendars, cloud
+    autoLayout LeftRight
+    include resident, cm, ha, cloud
     include cm -> ha with {
-      title 'reads states, adds entities'
-    }
-    include cm -> devices with {
-      title 'commands'
+      title 'reads states, calls services, adds entities'
     }
   }
   view containers of cm {
     title 'Containers'
     include *
     include backend -> ha with {
-      title 'reads states, adds entities'
-    }
-    include backend -> devices with {
-      title 'commands'
+      title 'reads states, calls services, adds entities'
     }
     include backend -> stores with {
       title 'reads and writes'
@@ -181,6 +167,6 @@ views {
     title 'Components of the integration'
     include *
     // The containers view shows what surrounds the integration.
-    exclude panel, stores, ha, devices, calendars, cloud
+    exclude panel, stores, ha, cloud
   }
 }
