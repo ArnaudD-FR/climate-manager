@@ -54,6 +54,7 @@ from homeassistant.helpers import entity_registry as er, device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
+from .config_manager import ConfigManager
 from .coordinator import ClimateManagerCoordinator
 from .discovery import (
     discover_persons,
@@ -93,6 +94,7 @@ class ClimateManagerData:
     Attributes:
         store: The ClimateManagerStore instance for persistence.
         runtime_config: Merged configuration (DEFAULT_CONFIG + sparse stored data).
+            Replaced, never modified, by config (ConfigManager).
         rooms: Discovered rooms {area_id: [climate_entity_ids]}.
         persons: Discovered persons [person.* entity_ids].
         room_auto_sensors: Auto-discovered temperature/humidity sensors per area.
@@ -123,6 +125,12 @@ class ClimateManagerData:
     # Config entry id — needed to resolve entity unique_ids (entity.py) when
     # the status payload exposes entity_ids to the panel.
     entry_id: str | None = field(default=None)
+    # The only writer of runtime_config and of store.
+    config: ConfigManager = field(init=False)
+
+    def __post_init__(self) -> None:
+        """Create the configuration's writer."""
+        self.config = ConfigManager(self)
 
 
 # Modern typed ConfigEntry alias (Pattern 2 — entry.runtime_data pattern).

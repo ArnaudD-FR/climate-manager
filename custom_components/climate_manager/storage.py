@@ -43,8 +43,8 @@ def validate_zone_assignment(config: dict) -> None:
 
     Tolerates absent 'zones' and 'rooms' keys by treating them as empty dicts.
 
-    Called by async_save() before persisting. Phase 5 WebSocket handlers may also
-    import and call this directly before triggering save.
+    Called by async_save() before persisting, and by ConfigManager to refuse
+    an inconsistent change.
 
     Note: ZONE-04 ("a room belongs to at most one zone") is structurally guaranteed
     by the rooms dict being keyed by area_id — each room appears exactly once.

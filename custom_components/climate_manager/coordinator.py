@@ -425,6 +425,33 @@ class ClimateManagerCoordinator:
         # and notifies status subscribers + entities once done.
         self._hass.async_create_task(self.async_evaluate())
 
+    @callback
+    def config_changed(
+        self,
+        *,
+        evaluate: bool = True,
+        zone_mode: tuple[str, str] | None = None,
+        person_mode: tuple[str, str] | None = None,
+    ) -> None:
+        """React to a saved change of the configuration (ConfigManager).
+
+        Called as soon as the change is in use, before any rebuild: the
+        mode changes are logged on the live Zone or Person (OBS-01).
+        """
+        if zone_mode is not None:
+            zone = self._zones.get(zone_mode[0])
+            if zone is not None:
+                zone.change_mode(zone_mode[1])
+        if person_mode is not None:
+            person = self._persons.get(person_mode[0])
+            if person is not None:
+                person.change_mode(person_mode[1])
+        if evaluate:
+            # Not eager: the caller's reply leaves before the new status.
+            self._hass.async_create_task(
+                self.async_evaluate(), eager_start=False
+            )
+
     def _get_trv(self, entity_id: str) -> "TRV | None":
         """Return the TRV domain object for entity_id, or None if not found.
 
