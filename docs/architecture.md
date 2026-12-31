@@ -19,12 +19,26 @@ endpoints.
 In the C4 diagrams, blue is the system, grey an external system, purple a
 container and light blue with two tabs a component.
 
+The first diagram shows what Climate Manager exchanges with its surroundings:
+
+- **Household member:** configures the heating.
+- **Climate Manager:** decides what each room and the boiler do.
+- **Home Assistant:** gives it the thermostats, boiler, calendars and persons as
+  entities, and receives its commands and entities.
+- **Vendor clouds:** reached only through the vendor's own integration.
+
 <picture>
   <source media="(prefers-color-scheme: dark)"
           srcset="diagrams/dark/context.png">
   <img src="diagrams/light/context.png"
        alt="C4 system context of Climate Manager">
 </picture>
+
+The second one opens up Climate Manager into its parts:
+
+- **Panel:** the sidebar page, running in the browser.
+- **Integration:** the Python backend, running inside Home Assistant.
+- **Stores:** the files that keep the data across restarts.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
@@ -37,6 +51,9 @@ The C4 diagrams come from [`likec4/model.c4`](likec4/model.c4); `make diagrams`
 exports them.
 
 ## Backend
+
+The diagram below shows the components of the integration and who uses whom. The
+table that follows gives the modules and role behind each of them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
@@ -79,6 +96,15 @@ across a rebuild.
 An evaluation runs at startup, every minute, after a change from the panel and
 when a valve comes back online. Only one runs at a time.
 
+The diagram below shows one evaluation, step by step:
+
+- **Trigger:** what starts it.
+- **Coordinator:** runs the steps, including those of the boiler and the sensor
+  alignment.
+- **Domain model:** zones, rooms, valves and persons.
+- **Home Assistant:** gives the states and receives the commands.
+- **Panel:** receives the new status.
+
 ```mermaid
 sequenceDiagram
   participant T as Trigger
@@ -94,6 +120,7 @@ sequenceDiagram
   C->>D: evaluate each zone
   D->>H: setpoints to the valves, all at once
   C->>D: start, hold or end pre-heats
+  D->>H: setpoints of the pre-heats
   C->>H: switch the boiler
   C->>H: align the valve offsets
   C-->>P: status
@@ -105,6 +132,11 @@ first step. A change saved while it runs is applied by the evaluation that
 follows.
 
 ### A change from the panel
+
+The diagram below follows a change made in the panel. The WebSocket API receives
+it, ConfigManager applies and saves it in the storage, then notifies the
+coordinator. The panel gets its answer without waiting for the evaluation. A
+refused change saves nothing and returns an error.
 
 ```mermaid
 sequenceDiagram
@@ -136,6 +168,17 @@ setpoint changed outside Climate Manager is left alone until the next period. A
 valve that comes back online gets its setpoint at once. A valve that does not
 answer times out without delaying the others.
 
+The diagram below follows one valve. It is always in one of three states:
+
+- **Not sent yet:** at startup, or when it comes back online. The next setpoint
+  is sent whatever the valve reports.
+- **Following:** it follows the program. A command is sent only when the
+  setpoint or the period changes.
+- **Held by a manual change:** its setpoint was changed elsewhere (on the valve
+  or in another app). Nothing is sent to it, even if the setting is changed in
+  Climate Manager, until the next period, until its zone is turned off, or until
+  the valve is set back to the setpoint that was sent.
+
 ```mermaid
 stateDiagram-v2
   state "Not sent yet" as New
@@ -146,6 +189,8 @@ stateDiagram-v2
   Follow --> Follow: new period or setpoint, sent
   Follow --> Held: changed outside Climate Manager
   Held --> Follow: next period
+  Held --> Follow: set back to the sent setpoint
+  Held --> Follow: zone turned off
   Follow --> New: valve back online
   Held --> New: valve back online
 ```
@@ -165,6 +210,20 @@ is opened wide, then released before the target so that the radiator's residual
 heat finishes the rise; how early is learned too. After an absence of everyone,
 rooms may start much earlier. A restart resumes a running pre-heat.
 
+The diagram below follows one room through one pre-heat run. The **occupied
+time** is when the room must be warm: the next expected arrival, or the next
+time the program raises the setpoint. Its states are:
+
+- **No pre-heat:** the room follows its program.
+- **Heating, valve wide open:** the start of a run, to warm up as fast as
+  possible.
+- **Heating at the setpoint:** the valve is released shortly before the target,
+  and the radiator's residual heat helps to finish.
+- **Warm, holding:** the target is reached before the occupied time, and kept
+  until then.
+- **Late, still timing:** the occupied time came before the room was warm. The
+  program takes over, and the run is still timed to learn from it.
+
 ```mermaid
 stateDiagram-v2
   state "No pre-heat" as Idle
@@ -174,17 +233,31 @@ stateDiagram-v2
   state "Late, still timing" as Late
   [*] --> Idle
   Idle --> Boost: time to start
-  Idle --> Plain: already close to the target
+  Idle --> Plain: start, already close to the target
   Boost --> Plain: close to the target
   Boost --> Warm: target reached
   Plain --> Warm: target reached
-  Boost --> Late: occupied time first
-  Plain --> Late: occupied time first
-  Warm --> Idle: occupied time
-  Late --> Idle: reached, or given up
+  Boost --> Late: occupied time, room not warm yet
+  Plain --> Late: occupied time, room not warm yet
+  Warm --> Idle: occupied time, the program takes over
+  Late --> Idle: target reached, or timing abandoned
   Boost --> Idle: cancelled
   Plain --> Idle: cancelled
+  Warm --> Idle: cancelled
 ```
+
+The ways a run ends:
+
+- **Occupied time, the program takes over:** the normal end. The room was warm
+  in time.
+- **Target reached** (from Late): the room warmed up after the occupied time.
+  The real duration is recorded, so the next run can start earlier.
+- **Timing abandoned:** the program lowers the setpoint below the target, or the
+  run lasts more than twice the longest lead allowed.
+- **Cancelled:** the run no longer has a reason. No arrival or setpoint rise is
+  expected any more, it moved too far away, or the program already asks for that
+  temperature. Turning pre-heat or the zone off ends any run, late ones
+  included.
 
 **Sensor alignment.** The offset of each valve is corrected so that it reads
 like the room sensor. It compares averages over a long window, only in settled
