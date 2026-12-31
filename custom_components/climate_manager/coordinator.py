@@ -48,6 +48,7 @@ from homeassistant.util import dt as dt_util
 
 from .boiler import Boiler
 from .const import (
+    PRESENCE_AUTOMATIC,
     DOMAIN,
     MODE_TIME_PROGRAM,
     PRESENCE_HA,
@@ -303,6 +304,20 @@ class ClimateManagerCoordinator:
                 room for room in rooms.values() if room._zone is zone
             ]
 
+        # Mode changes are logged on the objects being replaced (OBS-01),
+        # before their log state is carried forward.
+        for zone_id, zone in zones.items():
+            old = self._zones.get(zone_id)
+            if old is not None and old.mode != zone.mode:
+                old.change_mode(zone.mode)
+        for person_id, person in persons.items():
+            old_p = self._persons.get(person_id)
+            if old_p is None:
+                continue
+            mode = person.person_config.get("mode", PRESENCE_AUTOMATIC)
+            if old_p.person_config.get("mode", PRESENCE_AUTOMATIC) != mode:
+                old_p.change_mode(mode)
+
         # Carry forward anti-spam state from previous Zone/Person objects so a
         # config-triggered rebuild doesn't reset log-state and spam the log.
         for zone_id, zone in zones.items():
@@ -389,26 +404,8 @@ class ClimateManagerCoordinator:
             update_callback()
 
     @callback
-    def config_changed(
-        self,
-        *,
-        evaluate: bool = True,
-        zone_mode: tuple[str, str] | None = None,
-        person_mode: tuple[str, str] | None = None,
-    ) -> None:
-        """React to a saved change of the configuration (ConfigManager).
-
-        Called as soon as the change is in use, before any rebuild: the
-        mode changes are logged on the live Zone or Person (OBS-01).
-        """
-        if zone_mode is not None:
-            zone = self._zones.get(zone_mode[0])
-            if zone is not None:
-                zone.change_mode(zone_mode[1])
-        if person_mode is not None:
-            person = self._persons.get(person_mode[0])
-            if person is not None:
-                person.change_mode(person_mode[1])
+    def config_changed(self, *, evaluate: bool = True) -> None:
+        """React to a saved change of the configuration (ConfigManager)."""
         if evaluate:
             # Not eager: the caller's reply leaves before the new status.
             self._hass.async_create_task(

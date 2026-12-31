@@ -152,12 +152,7 @@ class ConfigManager:
         self._lock = asyncio.Lock()
 
     async def _write(
-        self,
-        change: Callable[[dict], Any],
-        *,
-        evaluate: bool = True,
-        zone_mode: tuple[str, str] | None = None,
-        person_mode: tuple[str, str] | None = None,
+        self, change: Callable[[dict], Any], *, evaluate: bool = True
     ) -> Any:
         """Apply change to a copy, save it, put it in use and notify.
 
@@ -175,11 +170,7 @@ class ConfigManager:
             self._data.runtime_config = config
             coordinator = self._data.coordinator
             if coordinator is not None:
-                coordinator.config_changed(
-                    evaluate=evaluate,
-                    zone_mode=zone_mode,
-                    person_mode=person_mode,
-                )
+                coordinator.config_changed(evaluate=evaluate)
             return result
 
     # ------------------------------------------------------------------
@@ -220,7 +211,7 @@ class ConfigManager:
         def _change(config: dict) -> None:
             _zone(config, zone_id)["mode"] = mode
 
-        await self._write(_change, zone_mode=(zone_id, mode))
+        await self._write(_change)
 
     async def set_zone_preheat(self, zone_id: str, enabled: bool) -> None:
         """Enable or disable a zone's pre-heat."""
@@ -343,7 +334,6 @@ class ConfigManager:
         the whole change.
         """
         values = dict(values)
-        mode_change = (person_id, values["mode"]) if "mode" in values else None
 
         def _change(config: dict) -> None:
             stored = config.get("persons", {}).get(person_id, {})
@@ -389,7 +379,7 @@ class ConfigManager:
             person.update(incoming)
             prune_calendars(person)
 
-        await self._write(_change, person_mode=mode_change)
+        await self._write(_change)
 
     # ------------------------------------------------------------------
     # Presence and absence periods

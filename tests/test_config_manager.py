@@ -33,9 +33,7 @@ async def test_saved_change_replaces_the_config_and_notifies():
     assert data.runtime_config["a"] == 1
     assert before["a"] == 0
     data.store.async_save.assert_awaited_once_with(data.runtime_config)
-    data.coordinator.config_changed.assert_called_once_with(
-        evaluate=True, zone_mode=None, person_mode=None
-    )
+    data.coordinator.config_changed.assert_called_once_with(evaluate=True)
 
 
 async def test_failed_save_changes_nothing():
