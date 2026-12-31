@@ -805,7 +805,11 @@ def _make_ws_get_alignment_status(entry: ClimateManagerConfigEntry):
             # Alignable offsets, as the vendors resolve them (one row per
             # physical valve when the brand aligns per device).
             aligner = coordinator.aligner if coordinator else None
-            targets = aligner.targets(area_id) if aligner else []
+            targets = (
+                aligner.targets(area_id, entry.runtime_data.runtime_config)
+                if aligner
+                else []
+            )
             covered: set[str] = set()
             for target in targets:
                 covered.update(

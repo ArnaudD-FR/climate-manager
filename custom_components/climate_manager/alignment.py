@@ -417,21 +417,21 @@ class SensorAligner:
             1,
         )
 
-    def targets(self, area_id: str) -> list[AlignmentTarget]:
+    def targets(self, area_id: str, config: dict) -> list[AlignmentTarget]:
         """Alignment targets of a room, as the vendors resolve them."""
         return alignment_targets(
             self._hass,
             area_id,
             self._data.rooms.get(area_id, []),
-            self._data.runtime_config.get("matter_mappings", {}),
+            config.get("matter_mappings", {}),
         )
 
-    def watched_entities(self) -> dict[str, str]:
+    def watched_entities(self, config: dict) -> dict[str, str]:
         """{temperature source entity: area_id} over all targets."""
         return {
             target.temp_entity_id: area_id
             for area_id in self._data.rooms
-            for target in self.targets(area_id)
+            for target in self.targets(area_id, config)
         }
 
     def current_offset(self, target: AlignmentTarget) -> float | None:
@@ -519,7 +519,7 @@ class SensorAligner:
         if not config.get("alignment_enabled", False):
             return
         sensor_id = resolve_room_sensor(self._hass, area_id, config)
-        targets = self.targets(area_id)
+        targets = self.targets(area_id, config)
         room = self._rooms().get(area_id)
         if room is not None and room.preheat_boosting:
             # The window starts after the boost: none of its readings,

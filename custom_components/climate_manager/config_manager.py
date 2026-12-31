@@ -138,7 +138,7 @@ def _boiler_config_error(hass: HomeAssistant, msg: dict) -> str | None:
     return None
 
 
-def _ongoing(periods: list, now: datetime) -> list:
+def ongoing_periods(periods: list, now: datetime) -> list:
     """The presence periods that have not ended."""
     return [p for p in periods if period_bounds(p, now.tzinfo)[1] > now]
 
@@ -435,31 +435,29 @@ class ConfigManager:
 
         await self._write(_change)
 
-    async def prune_presence_periods(self, now: datetime) -> list:
-        """Drop the periods that have ended; returns those left.
+    async def prune_presence_periods(self, now: datetime) -> None:
+        """Drop the periods that have ended.
 
-        Called by the evaluation, which uses the result: no other one is
-        requested. A failed save leaves them stored, to be retried by the
-        next evaluation.
+        Called at the start of an evaluation: no other one is requested. A
+        failed save leaves them stored, to be retried by the next one.
         """
         periods = self._data.runtime_config.get("presence_periods") or []
-        kept = _ongoing(periods, now)
+        kept = ongoing_periods(periods, now)
         if len(kept) == len(periods):
-            return periods
+            return
 
-        def _change(config: dict) -> list:
-            left = _ongoing(config.get("presence_periods") or [], now)
-            config["presence_periods"] = left
-            return left
+        def _change(config: dict) -> None:
+            config["presence_periods"] = ongoing_periods(
+                config.get("presence_periods") or [], now
+            )
 
         _LOGGER.info(
             "presence | %d period(s) ended, removed", len(periods) - len(kept)
         )
         try:
-            return await self._write(_change, evaluate=False)
+            await self._write(_change, evaluate=False)
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Saving the pruned presence periods: %s", err)
-            return kept
 
     # ------------------------------------------------------------------
     # Pre-heat, alignment, Matter pairings and boiler

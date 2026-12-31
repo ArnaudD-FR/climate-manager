@@ -47,6 +47,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .boiler import Boiler
+from .config_manager import ongoing_periods
 from .const import (
     PRESENCE_AUTOMATIC,
     DOMAIN,
@@ -108,9 +109,8 @@ class ClimateManagerCoordinator:
         """
         self._hass = hass
         self._data = data
-        # Expose data on hass so Room.compute_preheat / resolve_room_sensor
-        # can read runtime_config and preheat_data without a coordinator
-        # reference.
+        # Expose data on hass so Room can reach the pre-heat data and the
+        # discovered sensors without a coordinator reference.
         self._hass._climate_manager_data = self._data
         # D-09 domain objects — instantiated from config at init and rebuilt
         # on config change (fingerprint-based, T-16-13).
@@ -271,6 +271,7 @@ class ClimateManagerCoordinator:
             )
 
             room = Room(area_id=area_id, hass=self._hass)
+            room.config = config
             room._zone = owning_zone  # wire owning zone reference
 
             # Build TRVGroup from entity list + matter_mappings.
@@ -557,18 +558,27 @@ class ClimateManagerCoordinator:
         mode only (D-07/D-08).
         """
         now = dt_util.now()
+        # The cycle's only write comes first: it replaces the configuration.
+        await self._data.config.prune_presence_periods(now)
+        # This evaluation's version of the configuration. A change saved
+        # from here on is for the next one: nothing may await before the
+        # objects have it.
         config = self._data.runtime_config
         period_temperatures: dict[str, float] = config["period_temperatures"]
+        # Still filtered when the pruning could not be saved.
+        presence_periods = ongoing_periods(
+            config.get("presence_periods") or [], now
+        )
 
         # T-16-13: rebuild domain objects when the configuration changed.
         # Fingerprint covers zones/persons/rooms structure; cheap hash comparison.
         new_fp = self._compute_config_fingerprint(config)
         if new_fp != self._config_fingerprint or self._rebuild_requested:
             self._build_domain_objects(config)
+        # Also without a rebuild: not every setting is in the fingerprint.
+        for room in self._rooms.values():
+            room.config = config
 
-        presence_periods = await self._data.config.prune_presence_periods(now)
-        # Pruning replaces the configuration.
-        config = self._data.runtime_config
         self._log_household_presence(presence_periods, now)
 
         # D-09: build one EvalContext per cycle (OBS-01 / RESEARCH D-02).
@@ -651,9 +661,9 @@ class ClimateManagerCoordinator:
         # D-10 (Phase 13): (re)register alignment listeners whenever the
         # watched entities change: first evaluate, room or pairing change,
         # a valve appearing in the registry.
-        if set(self._aligner.watched_entities()) != set(
-            self._alignment_listeners
-        ):
+        if set(
+            self._aligner.watched_entities(self._data.runtime_config)
+        ) != set(self._alignment_listeners):
             await self._async_refresh_alignment_listeners()
 
         # Alignment pass (D-09).
@@ -735,7 +745,8 @@ class ClimateManagerCoordinator:
             cancel()
         self._alignment_listeners.clear()
 
-        for entity_id, area_id in self._aligner.watched_entities().items():
+        watched = self._aligner.watched_entities(self._data.runtime_config)
+        for entity_id, area_id in watched.items():
             self._alignment_listeners[entity_id] = (
                 async_track_state_change_event(
                     self._hass,

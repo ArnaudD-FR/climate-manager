@@ -2472,9 +2472,8 @@ async def test_ended_presence_periods_are_pruned_and_saved(hass):
     now = datetime.datetime(2026, 11, 8, 12, 0)
 
     manager = coordinator._data.config
-    kept = await manager.prune_presence_periods(now)
+    await manager.prune_presence_periods(now)
 
-    assert kept == [ongoing]
     assert coordinator._data.runtime_config["presence_periods"] == [ongoing]
     coordinator._data.store.async_save.assert_awaited_once()
 

@@ -142,6 +142,9 @@ class Room:
         self._hass: "HomeAssistant | None" = hass
 
         # TRV groups populated at coordinator init (D-07).
+        # The configuration of the current evaluation, set by the
+        # coordinator: the same one from its first step to its last.
+        self.config: dict = {}
         self._trv_groups: list = []
         # The room's configured climate entities (a cloud entity before its
         # Matter valves are resolved), boiler excluded. Set at coordinator
@@ -269,7 +272,7 @@ class Room:
             - PREHEAT_CONVERGENCE_THRESHOLD
         ):
             return 0.0
-        if self._room_temperature(self._runtime_config()) is None:
+        if self._room_temperature(self.config) is None:
             return 0.0
         cap = min(PREHEAT_BOOST_MAX, self._trv_max_temp() - base)
         if cap <= 0:
@@ -300,7 +303,7 @@ class Room:
         """Current room temperature (room sensor first, else a TRV)."""
         if self._hass is None:
             return None
-        return self._room_temperature(self._runtime_config())
+        return self._room_temperature(self.config)
 
     @property
     def valve_entity_ids(self) -> list[str]:
@@ -311,14 +314,6 @@ class Room:
                 if trv.entity_id not in ids:
                     ids.append(trv.entity_id)
         return ids
-
-    def _runtime_config(self) -> dict:
-        """The integration's runtime config ({} without coordinator data)."""
-        return getattr(
-            getattr(self._hass, "_climate_manager_data", None),
-            "runtime_config",
-            {},
-        )
 
     def preheat_return_period(self) -> str | None:
         """Id of the absence whose return the held pre-heat is for."""
@@ -413,7 +408,7 @@ class Room:
 
         if self._hass is None:
             return False
-        sensor_id = self._resolve_room_sensor(self._runtime_config())
+        sensor_id = self._resolve_room_sensor(self.config)
         if not sensor_id:
             return True
         registry = er.async_get(self._hass)
@@ -668,13 +663,7 @@ class Room:
             self._preheat_lead = None
             return
 
-        # Room config for max lead; read from coordinator data via hass
-        # (fallback to default when not available).
-        config = getattr(
-            getattr(self._hass, "_climate_manager_data", None),
-            "runtime_config",
-            {},
-        )
+        config = self.config
         room_config = (config.get("rooms") or {}).get(self.area_id, {})
         preheat_max_lead = room_config.get(
             "preheat_max_lead_minutes", DEFAULT_PREHEAT_MAX_LEAD_MINUTES

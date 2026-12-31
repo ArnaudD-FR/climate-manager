@@ -87,7 +87,8 @@ sequenceDiagram
   participant H as Home Assistant
   participant P as Panel
   T->>C: evaluate
-  C->>C: rebuild objects if needed, drop ended periods
+  C->>C: drop ended periods
+  C->>C: rebuild objects if needed
   C->>D: who is present?
   D->>H: person states, calendar events
   C->>D: evaluate each zone
@@ -98,6 +99,10 @@ sequenceDiagram
   C-->>P: status
   C-->>H: entity states
 ```
+
+An evaluation works on a single version of the configuration, taken before its
+first step. A change saved while it runs is applied by the evaluation that
+follows.
 
 ### A change from the panel
 

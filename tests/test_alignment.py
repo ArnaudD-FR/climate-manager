@@ -614,16 +614,16 @@ async def test_unchanged_offset_not_written(hass, fake, freezer):
 
 
 async def test_watched_entities_are_temperature_sources(hass, fake):
-    aligner, _ = _aligner(hass)
+    aligner, config = _aligner(hass)
 
-    assert aligner.watched_entities() == {TRV: "office"}
+    assert aligner.watched_entities(config) == {TRV: "office"}
 
 
 async def test_no_vendor_no_target(hass, monkeypatch):
     monkeypatch.setattr(vendors, "VENDORS", ())
-    aligner, _ = _aligner(hass)
+    aligner, config = _aligner(hass)
 
-    assert aligner.targets("office") == []
+    assert aligner.targets("office", config) == []
 
 
 async def test_failed_write_waits_min_interval(hass, fake, freezer, caplog):
@@ -702,7 +702,7 @@ async def test_persisted_write_is_the_base(hass, fake, freezer, hass_storage):
     _set(hass, 20.0, 19.0)
 
     await aligner.align_room(config, "office")
-    target = aligner.targets("office")[0]
+    target = aligner.targets("office", config)[0]
     assert aligner.current_offset(target) == -0.8
 
     # Reported at the next poll; the room had time to follow.
