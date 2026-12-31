@@ -206,6 +206,8 @@ All persistent data uses Home Assistant's `Store` helper.
 
 The configuration is sparse: absent keys fall back to the defaults. Older
 layouts are migrated on load. A room without a zone belongs to the Default Zone.
+Its file is flushed to disk before it replaces the previous one, so that a power
+cut leaves one or the other.
 
 ## Vendors
 

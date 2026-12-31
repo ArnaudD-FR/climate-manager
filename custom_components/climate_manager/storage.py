@@ -81,6 +81,9 @@ class ClimateManagerStore:
             hass,
             version=STORAGE_VERSION,
             key=STORAGE_KEY,
+            # Flushed to disk before replacing the file: a power cut leaves
+            # the old configuration or the new one, never an empty file.
+            atomic_writes=True,
         )
 
     async def async_load(self) -> dict:

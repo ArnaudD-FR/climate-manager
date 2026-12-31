@@ -428,3 +428,8 @@ async def test_load_strips_room_mode_from_room_records(hass):
     # zone_id on room-a and room-c survives (only room_mode/time_program stripped)
     assert result["rooms"]["room-a"]["zone_id"] == "uuid-1"
     assert result["rooms"]["room-c"]["zone_id"] == "uuid-1"
+
+
+async def test_config_file_is_flushed_before_it_replaces_the_old_one(hass):
+    """A power cut must not leave an empty configuration file."""
+    assert ClimateManagerStore(hass)._store._atomic_writes is True
