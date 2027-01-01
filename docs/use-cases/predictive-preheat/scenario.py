@@ -40,15 +40,17 @@ def _week(wd, we):
 SCENARIO = {
     "slug": "predictive-preheat",
     "open_room": "bathroom",
-    # Callouts on the graph: the pre-heat ahead of this program step.
-    "mark_preheat": "06:30",
+    # Callouts on the graph: each pre-heat and the step it heats for.
+    "mark_preheats": True,
+    # Replay from the evening before the 24 h window.
+    "warmup_hours": 8,
     "variants": [
         {
             "id": "present",
-            "now": "2026-06-03T07:30:00+00:00",
+            "now": "2026-06-04T04:30:00+00:00",
             "caption": (
-                "Wednesday 07:30 — one hour into the Normal period: the "
-                "history shows the pre-heat that ran before 06:30."
+                "Thursday 04:30 — the 24 h history starts with Wednesday's "
+                "pre-heat before 06:30."
             ),
         },
     ],
@@ -97,7 +99,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Bedroom TRV",
-                    "current_temperature": 20.0,
+                    "current_temperature": 17.7,
                     "temperature": 20,
                 },
             },
@@ -105,7 +107,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Bathroom TRV",
-                    "current_temperature": 20.1,
+                    "current_temperature": 17.8,
                     "temperature": 20,
                 },
             },

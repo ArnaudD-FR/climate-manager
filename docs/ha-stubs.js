@@ -584,39 +584,47 @@ const lastHours = (values, hours) => {
 };
 
 /**
- * Documentation callouts over a graph, not part of HA: a highlighted time
- * span ({from, to, label}) or a dated line ({at, label}).
+ * Documentation callouts over a graph, not part of HA: an oval round a time
+ * span {from, to}, a dashed line {at} and their label.
  */
 const callouts = (list, hours, width, height) => {
   const end = Math.floor(Date.now() / 60000) * 60000;
   const start = end - hours * 3600000;
   const x = (iso) => ((Date.parse(iso) - start) / (end - start)) * width;
   const color = "var(--primary-text-color)";
-  return list
-    .map((mark, i) => {
-      const from = x(mark.from ?? mark.at);
-      const to = x(mark.to ?? mark.at);
-      // The labels are stacked low in the graph, left of what they point at.
-      const row = height - 70 + i * 30;
-      const shape = mark.to
-        ? `<rect x="${from}" y="0" width="${to - from}" height="${height}"
-            fill="#ff5722" fill-opacity="0.22" stroke="#ff5722"
-            stroke-width="2" />`
-        : `<line x1="${from}" x2="${from}" y1="0" y2="${height}"
-            stroke="${color}" stroke-width="2" stroke-dasharray="5 4" />`;
-      const boxWidth = mark.label.length * 7.4 + 16;
-      const right = from - 24;
-      return `${shape}
-        <line x1="${right}" x2="${from}" y1="${row}" y2="${row}"
-          stroke="${color}" stroke-width="1.5" />
-        <circle cx="${from}" cy="${row}" r="3.5" fill="${color}" />
-        <rect x="${right - boxWidth}" y="${row - 12}" width="${boxWidth}"
+  const drawn = list.map((mark, i) => {
+    const [from, to, at] = [x(mark.from), x(mark.to), x(mark.at)];
+    // An oval round the boosted setpoint and the rise of the temperature.
+    const cx = (from + to) / 2;
+    const [rx, ry] = [(to - from) / 2 + 12, height * 0.24];
+    const cy = ry - 2;
+    // The labels are stacked low in the graph, under their oval: on its
+    // left, or on its right when there is no room there.
+    const row = height - 70 + i * 30;
+    const boxWidth = mark.label.length * 7 + 16;
+    const onRight = cx - 30 - boxWidth < 0;
+    const left = onRight ? cx + 30 : cx - 30 - boxWidth;
+    const edge = onRight ? left : left + boxWidth;
+    return {
+      shape: `
+        <ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"
+          fill="#ff5722" fill-opacity="0.12" stroke="#ff5722"
+          stroke-width="3" />
+        <line x1="${at}" x2="${at}" y1="0" y2="${height}"
+          stroke="${color}" stroke-width="2" stroke-dasharray="5 4" />`,
+      label: `
+        <polyline points="${edge},${row} ${cx},${row} ${cx},${cy + ry}"
+          fill="none" stroke="#ff5722" stroke-width="1.5" />
+        <circle cx="${cx}" cy="${cy + ry}" r="3.5" fill="#ff5722" />
+        <rect x="${left}" y="${row - 12}" width="${boxWidth}"
           height="24" rx="4" fill="var(--card-background-color)"
-          stroke="${color}" />
-        <text x="${right - boxWidth / 2}" y="${row + 5}" font-size="13"
-          font-weight="600" text-anchor="middle">${mark.label}</text>`;
-    })
-    .join("");
+          stroke="#ff5722" />
+        <text x="${left + boxWidth / 2}" y="${row + 5}" font-size="13"
+          font-weight="600" text-anchor="middle">${mark.label}</text>`,
+    };
+  });
+  // Every label over every span.
+  return [...drawn.map((d) => d.shape), ...drawn.map((d) => d.label)].join("");
 };
 
 /**

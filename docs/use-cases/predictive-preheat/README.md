@@ -16,9 +16,11 @@ how early that room may start.
 
 ## Result
 
-At 07:30, the history shows it: the bathroom started to heat at 05:00, with its
-valve boosted above 20 °C, and was already warm when the **Normal** period began
-at 06:30:
+The history of the last 24 h shows each pre-heat of the bathroom, its valve
+boosted above 20 °C so that the room is warm when the **Normal** period begins:
+
+- in the morning, from 05:00 for 06:30;
+- in the afternoon, from 15:30 for 17:00.
 
 <picture>
   <source media="(prefers-color-scheme: dark)"

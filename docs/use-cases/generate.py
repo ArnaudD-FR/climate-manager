@@ -208,9 +208,11 @@ async def _history(
     rate = scenario.get("heating_rate", _HEATING_RATE)
     normal = scenario["config"]["period_temperatures"]["normal"]
     async with _integration(hass, scenario) as coord:
-        # One extra first step, not recorded: nothing is sent to the valves
-        # before it, so the rooms start on what it sends.
-        for k in range(_HISTORY_POINTS, -1, -1):
+        # The steps before the window are not recorded. There is always one:
+        # nothing is sent to the valves before it, so the rooms start on what
+        # it sends.
+        first = _HISTORY_POINTS + 6 * scenario.get("warmup_hours", 0)
+        for k in range(first, -1, -1):
             moment = now - _HISTORY_STEP * k
             with freeze_time(moment):
                 await coord.async_evaluate(moment)
@@ -220,7 +222,7 @@ async def _history(
             calls.clear()
             for seed, entity_id in enumerate(entity_ids):
                 _report(hass, entity_id, temperature=sent[entity_id])
-                if k == _HISTORY_POINTS:
+                if k == first:
                     continue
                 room = rooms.setdefault(
                     # Never start on a boosted setpoint.
@@ -229,6 +231,8 @@ async def _history(
                 )
                 reading = round(room.step(k, sent[entity_id]), 1)
                 _report(hass, entity_id, current_temperature=reading)
+                if k >= _HISTORY_POINTS:
+                    continue
                 history[entity_id]["current"].append(reading)
                 history[entity_id]["target"].append(sent[entity_id])
     return history
@@ -247,37 +251,49 @@ def _end_on(temps: list[float], current: float) -> list[float]:
 
 
 def _preheat_marks(scenario, variant, history) -> list[dict]:
-    """Callouts for the open room's graph: its pre-heat before a step.
+    """Callouts for the open room's graph: each pre-heat and its target step.
 
-    Read from the replayed setpoints, so that they cannot contradict them: the
-    pre-heat is the last run boosted above Normal before "mark_preheat".
+    Read from the replayed setpoints, so that they cannot contradict them: a
+    pre-heat is a run boosted above Normal, ahead of the next Normal or
+    Comfort step of the (single) zone program.
     """
-    step = scenario.get("mark_preheat")
-    if not step:
+    if not scenario.get("mark_preheats"):
         return []
     now = datetime.datetime.fromisoformat(variant["now"])
-    at = datetime.datetime.fromisoformat(f"{now.date()}T{step}:00+00:00")
     entity_id = scenario["rooms"][scenario["open_room"]][0]
-    normal = scenario["config"]["period_temperatures"]["normal"]
+    config = scenario["config"]
+    normal = config["period_temperatures"]["normal"]
+    program = config["default_zone"]["time_program"]
     targets = history[entity_id]["target"]
-    times = [
-        now - _HISTORY_STEP * (len(targets) - 1 - k)
-        for k in range(len(targets))
-    ]
-    boosted = [t for t, v in zip(times, targets) if t < at and v > normal]
-    assert boosted, f"no pre-heat before {step} in the history of {entity_id}"
-    start = end = boosted[-1]
-    while start - _HISTORY_STEP in boosted:
-        start -= _HISTORY_STEP
-    end += _HISTORY_STEP
-    return [
-        {
-            "from": start.isoformat(),
-            "to": end.isoformat(),
-            "label": f"Pre-heat from {start:%H:%M}",
-        },
-        {"at": at.isoformat(), "label": f"{step} Normal: already warm"},
-    ]
+
+    runs: list[list[datetime.datetime]] = []
+    for k, target in enumerate(targets):
+        if target <= normal:
+            continue
+        time = now - _HISTORY_STEP * (len(targets) - 1 - k)
+        if runs and time - runs[-1][1] == _HISTORY_STEP:
+            runs[-1][1] = time
+        else:
+            runs.append([time, time])
+
+    marks = []
+    for start, last in runs:
+        step, mode = next(
+            (entry["start"], entry["mode"])
+            for entry in program[f"{start:%a}".lower()]
+            if entry["start"] > f"{start:%H:%M}"
+            and entry["mode"] in ("normal", "comfort")
+        )
+        at = datetime.datetime.fromisoformat(f"{start.date()}T{step}+00:00")
+        marks.append(
+            {
+                "from": start.isoformat(),
+                "to": (last + _HISTORY_STEP).isoformat(),
+                "at": at.isoformat(),
+                "label": (f"{start:%H:%M} pre-heat → {mode.title()} at {step}"),
+            }
+        )
+    return marks
 
 
 async def _generate_variant(
