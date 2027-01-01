@@ -1,3 +1,8 @@
+<p align="center">
+  <img src="custom_components/climate_manager/brand/icon.png" width="128"
+       alt="Climate Manager icon">
+</p>
+
 # Climate Manager
 
 [![Validate](https://github.com/ArnaudD-FR/climate-manager/actions/workflows/validate.yml/badge.svg)](https://github.com/ArnaudD-FR/climate-manager/actions/workflows/validate.yml)
