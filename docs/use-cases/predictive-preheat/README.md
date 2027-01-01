@@ -16,13 +16,15 @@ how early that room may start.
 
 ## Result
 
-At 05:50 the rooms are already heating towards the 06:30 **Normal** period:
+At 07:30, the history shows it: the bathroom started to heat at 05:00, with its
+valve boosted above 20 °C, and was already warm when the **Normal** period began
+at 06:30:
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
           srcset="screenshots/dark/rooms-present.png">
   <img src="screenshots/light/rooms-present.png"
-       alt="Rooms, Pre-heating → 20.0°C">
+       alt="Bathroom history, the pre-heat ahead of 06:30">
 </picture>
 
 In a **Time program & presences** zone, pre-heat aims at the next arrival when

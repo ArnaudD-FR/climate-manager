@@ -584,6 +584,42 @@ const lastHours = (values, hours) => {
 };
 
 /**
+ * Documentation callouts over a graph, not part of HA: a highlighted time
+ * span ({from, to, label}) or a dated line ({at, label}).
+ */
+const callouts = (list, hours, width, height) => {
+  const end = Math.floor(Date.now() / 60000) * 60000;
+  const start = end - hours * 3600000;
+  const x = (iso) => ((Date.parse(iso) - start) / (end - start)) * width;
+  const color = "var(--primary-text-color)";
+  return list
+    .map((mark, i) => {
+      const from = x(mark.from ?? mark.at);
+      const to = x(mark.to ?? mark.at);
+      // The labels are stacked low in the graph, left of what they point at.
+      const row = height - 70 + i * 30;
+      const shape = mark.to
+        ? `<rect x="${from}" y="0" width="${to - from}" height="${height}"
+            fill="#ff5722" fill-opacity="0.22" stroke="#ff5722"
+            stroke-width="2" />`
+        : `<line x1="${from}" x2="${from}" y1="0" y2="${height}"
+            stroke="${color}" stroke-width="2" stroke-dasharray="5 4" />`;
+      const boxWidth = mark.label.length * 7.4 + 16;
+      const right = from - 24;
+      return `${shape}
+        <line x1="${right}" x2="${from}" y1="${row}" y2="${row}"
+          stroke="${color}" stroke-width="1.5" />
+        <circle cx="${from}" cy="${row}" r="3.5" fill="${color}" />
+        <rect x="${right - boxWidth}" y="${row - 12}" width="${boxWidth}"
+          height="24" rx="4" fill="var(--card-background-color)"
+          stroke="${color}" />
+        <text x="${right - boxWidth / 2}" y="${row + 5}" font-size="13"
+          font-weight="600" text-anchor="middle">${mark.label}</text>`;
+    })
+    .join("");
+};
+
+/**
  * HA's history-graph card (window.loadCardHelpers): per entity, the current
  * temperature and, for a climate entity, its target in steps over a filled
  * area. From hass.history (use cases: generated from the coordinator's
@@ -662,6 +698,7 @@ customElements.define(
             ${grid}
             ${timeAxis(hours, width, height)}
             ${lines}
+            ${callouts(this.hass?.historyMarks ?? [], hours, width, height)}
           </svg>
           ${series
             .map(

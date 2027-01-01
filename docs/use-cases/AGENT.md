@@ -86,6 +86,7 @@ SCENARIO = {
     "heating_rate": 2.0,      # optional: °C per hour, history graph only
     "open_room": area_id,     # optional: room card open in the Rooms capture
     "edit_period": period_id,  # optional: period.png, that period's editor
+    "mark_preheat": "06:30",  # optional: graph callouts, needs open_room
     "calendars": { "calendar.x": {"events": [ {start, end, summary} ]} },
     "hass": {                  # the HA world the panel renders from
         "states": { entity_id: {"state": str, "attributes": {...}} },

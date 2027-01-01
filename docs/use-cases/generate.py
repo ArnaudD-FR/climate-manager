@@ -246,6 +246,40 @@ def _end_on(temps: list[float], current: float) -> list[float]:
     return [round(t + gap * (k / last) ** 8, 1) for k, t in enumerate(temps)]
 
 
+def _preheat_marks(scenario, variant, history) -> list[dict]:
+    """Callouts for the open room's graph: its pre-heat before a step.
+
+    Read from the replayed setpoints, so that they cannot contradict them: the
+    pre-heat is the last run boosted above Normal before "mark_preheat".
+    """
+    step = scenario.get("mark_preheat")
+    if not step:
+        return []
+    now = datetime.datetime.fromisoformat(variant["now"])
+    at = datetime.datetime.fromisoformat(f"{now.date()}T{step}:00+00:00")
+    entity_id = scenario["rooms"][scenario["open_room"]][0]
+    normal = scenario["config"]["period_temperatures"]["normal"]
+    targets = history[entity_id]["target"]
+    times = [
+        now - _HISTORY_STEP * (len(targets) - 1 - k)
+        for k in range(len(targets))
+    ]
+    boosted = [t for t, v in zip(times, targets) if t < at and v > normal]
+    assert boosted, f"no pre-heat before {step} in the history of {entity_id}"
+    start = end = boosted[-1]
+    while start - _HISTORY_STEP in boosted:
+        start -= _HISTORY_STEP
+    end += _HISTORY_STEP
+    return [
+        {
+            "from": start.isoformat(),
+            "to": end.isoformat(),
+            "label": f"Pre-heat from {start:%H:%M}",
+        },
+        {"at": at.isoformat(), "label": f"{step} Normal: already warm"},
+    ]
+
+
 async def _generate_variant(
     hass, hass_storage: dict, scenario: dict, variant: dict
 ) -> pathlib.Path:
@@ -312,6 +346,7 @@ async def _generate_variant(
         current = states[entity_id]["attributes"]["current_temperature"]
         series["current"] = _end_on(series["current"], current)
     variant_world["history"] = history
+    variant_world["history_marks"] = _preheat_marks(scenario, variant, history)
     out = {
         "now": variant["now"],
         "variant": variant["id"],
