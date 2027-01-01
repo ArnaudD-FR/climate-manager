@@ -1,14 +1,14 @@
 {
   "domain": "climate_manager",
   "name": "Climate Manager",
-  "version": "2.0.0",
-  "config_flow": true,
-  "single_config_entry": true,
-  "iot_class": "local_push",
+  "after_dependencies": ["recorder"],
   "codeowners": ["@ArnaudD-FR"],
+  "config_flow": true,
+  "dependencies": ["http", "frontend", "panel_custom"],
   "documentation": "https://github.com/ArnaudD-FR/climate-manager",
+  "iot_class": "local_push",
   "issue_tracker": "https://github.com/ArnaudD-FR/climate-manager/issues",
   "requirements": [],
-  "dependencies": ["http", "frontend", "panel_custom"],
-  "after_dependencies": ["recorder"]
+  "single_config_entry": true,
+  "version": "2.0.0"
 }
