@@ -59,6 +59,8 @@ def _week(wd, we):
 
 SCENARIO = {
     "slug": "bathroom-comfort-zone",
+    # The room card the Rooms capture shows open.
+    "open_room": "main_bathroom",
     # Fast rooms: already warm at the captured moment (history graph).
     "heating_rate": 4.0,
     # Wednesday evening: the hour when the two programs differ.

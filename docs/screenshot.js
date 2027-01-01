@@ -174,8 +174,10 @@ async function main() {
   // rooms-tab   → climate-manager-room-card   → .card-header-row
   // persons-tab → climate-manager-person-card → .card-header-row
   // ------------------------------------------------------------------
-  async function expandFirstCard(componentTag) {
-    await page.evaluate((tag) => {
+  // roomId opens that room's card instead of the first one.
+  async function expandFirstCard(componentTag, roomId = null) {
+    const args = { tag: componentTag, roomId };
+    await page.evaluate(({ tag, roomId }) => {
       const host = document.querySelector("#mount climate-manager-panel");
       const tab = host?.shadowRoot?.querySelector(tag);
       if (!tab) {
@@ -186,7 +188,8 @@ async function main() {
       const cardTag = isRooms
         ? "climate-manager-room-card"
         : "climate-manager-person-card";
-      const card = tab.shadowRoot?.querySelector(cardTag);
+      const cards = [...(tab.shadowRoot?.querySelectorAll(cardTag) ?? [])];
+      const card = roomId ? cards.find((c) => c.roomId === roomId) : cards[0];
       if (!card) {
         console.warn("[screenshot] card not found:", cardTag);
         return;
@@ -197,7 +200,7 @@ async function main() {
         return;
       }
       header.click();
-    }, componentTag);
+    }, args);
     await page.waitForTimeout(900);
   }
 
@@ -234,17 +237,19 @@ async function main() {
 
     // Result: Overview (default tab, already active on load). With a boiler,
     // the whole page, so that its card is not cut off.
-    const { boiler: hasBoiler, persons } = JSON.parse(
+    const { config, open_room: openRoom } = JSON.parse(
       fs.readFileSync(process.env.SCENARIO_JSON, "utf8"),
-    ).config;
+    );
+    const { boiler: hasBoiler, persons } = config;
     const hasPersons = Object.keys(persons || {}).length > 0;
     if (hasBoiler) await capturePage(out(ovName));
     else await page.screenshot({ path: out(ovName) });
     console.log(`✓ ${ovName}`);
 
-    // Result: Rooms tab — expanded first room card (rooms grouped by zone).
+    // Result: Rooms tab — one expanded room card: the scenario's open_room,
+    // else the first one.
     await clickTab("Rooms");
-    await expandFirstCard("climate-manager-rooms-tab");
+    await expandFirstCard("climate-manager-rooms-tab", openRoom);
     await capturePage(out(roomsName));
     console.log(`✓ ${roomsName}`);
 
