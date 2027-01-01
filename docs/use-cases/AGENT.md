@@ -38,7 +38,12 @@ _harness.html?scenario=<slug>/scenario.json  +  screenshot.js (clock pinned)
   HA world, pins the clock, runs the **real** `coordinator.async_evaluate()`,
   and writes `<slug>/scenario.json` from `coordinator._build_status_payload()`.
   Display-only fields (room display names, humidity) are injected from the
-  scenario.
+  scenario. The room cards' 24 h history comes from the same coordinator,
+  replayed over the past day: its setpoints heat a simulated room whose
+  temperature the valves report back, ending on the scenario's
+  `current_temperature`. Keep that value close to where the simulated day ends:
+  the generator refuses a rise of more than 0.4 °C, or a drop of more than 2.5
+  °C.
 - **`_harness.html`** — one generic harness for all use cases. It reads
   `?scenario=<path>` and renders the panel from that JSON. There is no
   per-folder harness.
@@ -78,6 +83,7 @@ SCENARIO = {
                               #   climate_entities
     "rooms": { area_id: [climate_entity_ids] },   # discovery result (area→TRVs)
     "humidity": { area_id: 55 },                   # cosmetic only
+    "heating_rate": 2.0,      # optional: °C per hour, history graph only
     "calendars": { "calendar.x": {"events": [ {start, end, summary} ]} },
     "hass": {                  # the HA world the panel renders from
         "states": { entity_id: {"state": str, "attributes": {...}} },

@@ -52,13 +52,15 @@ _HOLIDAY = {
 # holiday, every room holds Frost protection. "present": Sunday 15:30, 90
 # minutes before the return, the rooms are pre-heating.
 _AWAY_TRVS = {
-    "climate.living_room_trv": {"attributes": {"current_temperature": 7.6}},
+    "climate.living_room_trv": {"attributes": {"current_temperature": 7.3}},
     "climate.bedroom_trv": {"attributes": {"current_temperature": 7.4}},
 }
 _RETURN_TRVS = {}
 
 SCENARIO = {
     "slug": "family-holiday",
+    # A house a week at Frost protection warms up slowly (history graph).
+    "heating_rate": 0.8,
     "variants": [
         {
             "id": "present",
@@ -122,7 +124,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Living Room TRV",
-                    "current_temperature": 16.3,
+                    "current_temperature": 15.6,
                     "temperature": 20,
                 },
             },
@@ -130,7 +132,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Bedroom TRV",
-                    "current_temperature": 16.1,
+                    "current_temperature": 15.4,
                     "temperature": 20,
                 },
             },

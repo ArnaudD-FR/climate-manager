@@ -39,6 +39,8 @@ def _week(wd, we):
 
 SCENARIO = {
     "slug": "predictive-preheat",
+    # Slow rooms, still warming up at the captured moment (history graph).
+    "heating_rate": 0.4,
     "variants": [
         {
             "id": "present",
@@ -106,7 +108,7 @@ SCENARIO = {
                 "attributes": {
                     "friendly_name": "Bathroom TRV",
                     # Below Normal target (20°C) — pre-heat active.
-                    "current_temperature": 16.5,
+                    "current_temperature": 17.8,
                     "temperature": 20,
                 },
             },

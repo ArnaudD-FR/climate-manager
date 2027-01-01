@@ -86,7 +86,12 @@ SCENARIO = {
             "now": "2026-12-15T13:00:00+00:00",
             "caption": "Tuesday 13:00 — away all day, even between events.",
             "calendars": _events(*_office("2026-12-15")),
-            "states": {"person.maya": {"state": "not_home"}},
+            "states": {
+                "person.maya": {"state": "not_home"},
+                "climate.study_trv": {
+                    "attributes": {"current_temperature": 18.3}
+                },
+            },
         },
     ],
     "config": {
@@ -149,7 +154,7 @@ SCENARIO = {
                     "state": "heat",
                     "attributes": {
                         "friendly_name": f"{name} TRV",
-                        "current_temperature": 18.4,
+                        "current_temperature": 19.8,
                     },
                 }
                 for area, name in _ROOMS.items()

@@ -17,18 +17,23 @@ plugin). For every ``docs/use-cases/<slug>/scenario.py`` it:
 The browser harness (``docs/use-cases/_harness.html``) then renders the panel
 from that JSON, and ``docs/screenshot.js`` pins the browser clock to the same
 moment, so the screenshots are coherent by construction. No status values are
-hand-written. See ``docs/use-cases/AGENT.md``.
+hand-written. The temperature history of the room cards comes from the same
+coordinator, replayed over the previous 24 hours: its setpoints drive a simple
+thermal model, whose temperature the valves report back to it. See ``docs/use-cases/AGENT.md``.
 
 Run via: ``make use-case-data`` (``pixi run use-case-data``).
 """
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import datetime
 import importlib.util
 import json
+import math
 import pathlib
+import re
 
 from freezegun import freeze_time
 from homeassistant.components import frontend
@@ -42,6 +47,19 @@ from custom_components.climate_manager.const import DOMAIN
 
 _USE_CASES_DIR = pathlib.Path(__file__).resolve().parent
 _REPO_ROOT = _USE_CASES_DIR.parents[1]
+
+# History of the room cards: 24 h, one point every 10 min.
+_HISTORY_STEP = datetime.timedelta(minutes=10)
+_HISTORY_POINTS = 145
+# Thermal model, shaped on real readings. A heated room climbs at
+# _HEATING_RATE °C per hour (a scenario may set its own "heating_rate") and
+# overshoots a little. An unheated one drops fast, then slowly: towards
+# _WALL_GAP below its walls, which follow the air much later.
+_HEATING_RATE = 2.0
+_OVERSHOOT = 0.4
+_WALL_GAP = 2.3
+_AIR_HOURS = 3.5
+_WALL_HOURS = 30.0
 
 
 def _load_scenarios() -> list[dict]:
@@ -107,8 +125,129 @@ def _register_calendar(hass, calendars: dict) -> None:
     )
 
 
+@contextlib.asynccontextmanager
+async def _integration(hass, scenario: dict):
+    """The integration set up on the scenario's config, torn down after."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    entry.runtime_data.runtime_config = scenario["config"]
+    entry.runtime_data.rooms = scenario["rooms"]
+
+    coord = entry.runtime_data.coordinator
+    coord._build_domain_objects(scenario["config"])
+    yield coord
+
+    # Tear down so the next setup starts fresh. The integration registers a
+    # sidebar panel on setup but does not remove it on unload, so drop it here
+    # to avoid an "Overwriting panel" error on the next setup.
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    frontend.async_remove_panel(hass, DOMAIN)
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+class _Room:
+    """Air and wall temperatures of one simulated room."""
+
+    def __init__(self, temp: float, rate: float, seed: int) -> None:
+        self.temp = self.walls = temp
+        self.rate = rate
+        self.seed = seed
+        self.overshoot = 0.0
+
+    def step(self, k: int, setpoint: float) -> float:
+        """Advance one history step; return what a sensor would read."""
+        hours = _HISTORY_STEP.total_seconds() / 3600
+        if self.temp < setpoint - 0.05:
+            self.temp = min(setpoint, self.temp + self.rate * hours)
+            if self.temp == setpoint:
+                self.overshoot = _OVERSHOOT
+        else:
+            low = max(setpoint, min(self.temp, self.walls - _WALL_GAP))
+            self.temp += (low - self.temp) * hours / _AIR_HOURS
+        self.walls += (self.temp - self.walls) * hours / _WALL_HOURS
+        # A valve holding its setpoint makes the reading waver.
+        waver = 0.0
+        if abs(self.temp - setpoint) < 0.15:
+            waver = 0.15 * math.sin(k * 1.9 + self.seed) + 0.1 * math.sin(
+                k * 0.6 + self.seed
+            )
+        reading = self.temp + waver + self.overshoot
+        self.overshoot *= 0.7
+        return reading
+
+
+def _report(hass, entity_id: str, **attributes) -> None:
+    """Update a valve's attributes, as the device reporting them would."""
+    state = hass.states.get(entity_id)
+    hass.states.async_set(
+        entity_id, state.state, {**state.attributes, **attributes}
+    )
+
+
+async def _history(
+    hass, scenario: dict, now: datetime.datetime, calls: list
+) -> dict[str, dict[str, list[float]]]:
+    """{climate entity_id: {"current": [...], "target": [...]}}.
+
+    The real coordinator is replayed over the past day: the setpoints it sends
+    heat a simulated room, whose temperature the valve reports back. A valve
+    reports the setpoint it was sent, as a real one does, so that no push looks
+    like a manual change.
+    """
+    entity_ids = [e for ids in scenario["rooms"].values() for e in ids]
+    sent = {
+        e: hass.states.get(e).attributes.get("temperature") for e in entity_ids
+    }
+    rooms: dict[str, _Room] = {}
+    history = {e: {"current": [], "target": []} for e in entity_ids}
+    rate = scenario.get("heating_rate", _HEATING_RATE)
+    normal = scenario["config"]["period_temperatures"]["normal"]
+    async with _integration(hass, scenario) as coord:
+        # One extra first step, not recorded: nothing is sent to the valves
+        # before it, so the rooms start on what it sends.
+        for k in range(_HISTORY_POINTS, -1, -1):
+            moment = now - _HISTORY_STEP * k
+            with freeze_time(moment):
+                await coord.async_evaluate(moment)
+                await hass.async_block_till_done()
+            for call in calls:
+                sent[call.data["entity_id"]] = call.data["temperature"]
+            calls.clear()
+            for seed, entity_id in enumerate(entity_ids):
+                _report(hass, entity_id, temperature=sent[entity_id])
+                if k == _HISTORY_POINTS:
+                    continue
+                room = rooms.setdefault(
+                    # Never start on a boosted setpoint.
+                    entity_id,
+                    _Room(min(sent[entity_id], normal), rate, seed),
+                )
+                reading = round(room.step(k, sent[entity_id]), 1)
+                _report(hass, entity_id, current_temperature=reading)
+                history[entity_id]["current"].append(reading)
+                history[entity_id]["target"].append(sent[entity_id])
+    return history
+
+
+def _end_on(temps: list[float], current: float) -> list[float]:
+    """The card's value is the scenario's: bend the recent end towards it."""
+    gap = current - temps[-1]
+    # A larger rise shows as a room warming by itself. A drop reads as a
+    # window left open, within reason.
+    assert -2.5 <= gap <= 0.4, (
+        f"scenario says {current}, its simulated day ends at {temps[-1]:.1f}"
+    )
+    last = len(temps) - 1
+    return [round(t + gap * (k / last) ** 8, 1) for k, t in enumerate(temps)]
+
+
 async def _generate_variant(
-    hass, scenario: dict, variant: dict
+    hass, hass_storage: dict, scenario: dict, variant: dict
 ) -> pathlib.Path:
     """Generate one variant's scenario.json with a fresh integration setup.
 
@@ -132,7 +271,7 @@ async def _generate_variant(
     # These handlers are stateless; re-registering per variant just overwrites.
     # A variant may override the calendar event set (e.g. a canceled class) via
     # its own "calendars"; otherwise the scenario-level calendars are used.
-    async_mock_service(hass, "climate", "set_temperature")
+    calls = async_mock_service(hass, "climate", "set_temperature")
     async_mock_service(hass, "climate", "set_hvac_mode")
     async_mock_service(hass, "switch", "turn_on")
     async_mock_service(hass, "switch", "turn_off")
@@ -144,21 +283,20 @@ async def _generate_variant(
     # UTC — the same clock the browser harness is pinned to (no tz drift).
     await hass.config.async_set_time_zone("UTC")
 
-    entry = MockConfigEntry(domain=DOMAIN, data={})
-    entry.add_to_hass(hass)
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    history = await _history(hass, scenario, now_dt, calls)
+    # What the replay learned must not change the status computed next.
+    hass_storage.clear()
+    # It also moved the valves: restore the scenario's world.
+    for entity_id, state in states.items():
+        hass.states.async_set(
+            entity_id, state["state"], state.get("attributes", {})
+        )
 
-    entry.runtime_data.runtime_config = scenario["config"]
-    entry.runtime_data.rooms = scenario["rooms"]
-
-    coord = entry.runtime_data.coordinator
-    coord._build_domain_objects(scenario["config"])
-
-    # Pin the clock and run the real evaluation.
-    with freeze_time(now_dt):
-        await coord.async_evaluate(now_dt)
-        status = coord._build_status_payload()
+    async with _integration(hass, scenario) as coord:
+        # Pin the clock and run the real evaluation.
+        with freeze_time(now_dt):
+            await coord.async_evaluate(now_dt)
+            status = coord._build_status_payload()
 
     # Inject cosmetic, non-engine fields (display names, humidity).
     for room in status["rooms_status"]:
@@ -170,6 +308,10 @@ async def _generate_variant(
 
     variant_world = dict(world)
     variant_world["states"] = states
+    for entity_id, series in history.items():
+        current = states[entity_id]["attributes"]["current_temperature"]
+        series["current"] = _end_on(series["current"], current)
+    variant_world["history"] = history
     out = {
         "now": variant["now"],
         "variant": variant["id"],
@@ -186,33 +328,27 @@ async def _generate_variant(
         else f"scenario.{variant['id']}.json"
     )
     out_path = folder / name
-    out_path.write_text(
-        json.dumps(out, indent=2, default=str, ensure_ascii=False) + "\n"
-    )
+    text = json.dumps(out, indent=2, default=str, ensure_ascii=False)
+    text = re.sub(r"\[[\d.,\s]+\]", lambda m: "".join(m[0].split()), text)
+    out_path.write_text(text + "\n")
 
-    # Tear down so the next variant / scenario starts fresh. The integration
-    # registers a sidebar panel on setup but does not remove it on unload, so
-    # drop it here to avoid an "Overwriting panel" error on the next setup.
-    await hass.config_entries.async_unload(entry.entry_id)
-    await hass.async_block_till_done()
-    frontend.async_remove_panel(hass, DOMAIN)
-    await hass.config_entries.async_remove(entry.entry_id)
-    await hass.async_block_till_done()
     return out_path
 
 
-async def _generate_one(hass, scenario: dict) -> list[pathlib.Path]:
+async def _generate_one(
+    hass, hass_storage: dict, scenario: dict
+) -> list[pathlib.Path]:
     return [
-        await _generate_variant(hass, scenario, variant)
+        await _generate_variant(hass, hass_storage, scenario, variant)
         for variant in _variants(scenario)
     ]
 
 
-async def test_generate_use_cases(hass) -> None:
+async def test_generate_use_cases(hass, hass_storage) -> None:
     """Generate scenario.json for every use case (data generator, not a test)."""
     scenarios = _load_scenarios()
     assert scenarios, "no docs/use-cases/<slug>/scenario.py files found"
     for scenario in scenarios:
-        paths = await _generate_one(hass, scenario)
+        paths = await _generate_one(hass, hass_storage, scenario)
         for path in paths:
             print(f"  wrote {path.relative_to(_REPO_ROOT)}")

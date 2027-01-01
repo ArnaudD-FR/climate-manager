@@ -59,6 +59,8 @@ def _week(wd, we):
 
 SCENARIO = {
     "slug": "bathroom-comfort-zone",
+    # Fast rooms: already warm at the captured moment (history graph).
+    "heating_rate": 4.0,
     # Wednesday evening: the hour when the two programs differ.
     "now": "2026-06-03T20:00:00+00:00",
     "config": {
@@ -127,7 +129,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Ensuite TRV",
-                    "current_temperature": 22.1,
+                    "current_temperature": 22.4,
                     "temperature": 22,
                 },
             },
@@ -143,7 +145,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Bedroom TRV",
-                    "current_temperature": 19.4,
+                    "current_temperature": 19.9,
                     "temperature": 20,
                 },
             },

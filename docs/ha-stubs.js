@@ -522,8 +522,72 @@ customElements.define(
 );
 
 /**
- * HA's history-graph card (window.loadCardHelpers): one temperature curve
- * per entity around its current value, from made-up but stable data.
+ * A day with a night setback, for harnesses without a hass.history. Only a
+ * valve wavers around its setpoint: a room sensor reads smoothly.
+ */
+const dayHistory = (now, valve) => {
+  const target = Array.from({ length: 145 }, (_, k) =>
+    k > 40 && k < 96 ? 17 : 20,
+  );
+  let temp = 20;
+  const current = target.map((setpoint, k) => {
+    temp += Math.max(setpoint - temp, -0.35) * (setpoint > temp ? 0.25 : 0.06);
+    const holding = valve && Math.abs(temp - setpoint) < 0.2;
+    const offset = valve ? 0 : -0.4;
+    const waver = holding ? Math.sin(k * 1.9) / 7 : offset;
+    return temp + waver + (now - 20 - offset) * (k / 144) ** 8;
+  });
+  return { current, target };
+};
+
+/**
+ * Time axis of a graph of the last `hours`: a line every eighth of the span,
+ * on the hour, labelled HH:MM (the weekday at midnight), as HA does; over
+ * several days, one line per midnight. The screenshot script pins the clock,
+ * so "now" is the captured moment.
+ */
+const timeAxis = (hours, width, height) => {
+  const end = Math.floor(Date.now() / 60000) * 60000;
+  const start = end - hours * 3600000;
+  const step = hours > 24 ? 24 : Math.max(1, Math.round(hours / 8));
+  const tick = new Date(start);
+  tick.setMinutes(0, 0, 0);
+  const marks = [];
+  for (; tick.getTime() <= end; tick.setHours(tick.getHours() + 1)) {
+    if (tick.getTime() < start || tick.getHours() % step) continue;
+    const x = ((tick.getTime() - start) / (end - start)) * width;
+    const label = tick.getHours()
+      ? `${String(tick.getHours()).padStart(2, "0")}:00`
+      : tick.toLocaleDateString("en-GB", { weekday: "short" });
+    // A label centred too close to an edge would be cut off.
+    const anchor = x > width - 20 ? "end" : x < 20 ? "start" : "middle";
+    marks.push(`<line x1="${x}" x2="${x}" y1="0" y2="${height}"
+        stroke="var(--divider-color)" />
+      <text x="${x}" y="${
+        height + 16
+      }" text-anchor="${anchor}">${label}</text>`);
+  }
+  return marks.join("");
+};
+
+/**
+ * The last `hours` of a history holding one day, a point every 10 min: cut
+ * for a shorter period, the same day repeated for a longer one.
+ */
+const lastHours = (values, hours) => {
+  const day = values.length - 1;
+  const length = hours * 6 + 1;
+  return Array.from({ length }, (_, k) => {
+    const back = length - 1 - k;
+    return values[back && back % day === 0 ? 0 : day - (back % day)];
+  });
+};
+
+/**
+ * HA's history-graph card (window.loadCardHelpers): per entity, the current
+ * temperature and, for a climate entity, its target in steps over a filled
+ * area. From hass.history (use cases: generated from the coordinator's
+ * setpoints), else a made-up but stable day.
  */
 customElements.define(
   "hui-history-graph-card",
@@ -532,30 +596,45 @@ customElements.define(
     render() {
       const { entities = [], hours_to_show: hours = 24 } = this.config || {};
       const colors = ["#4269d0", "#efb118", "#ff725c", "#6cc5b0"];
-      const [width, height] = [860, 150];
-      // The axis follows the values, in steps of 2 °C.
-      const values = entities.map((id, i) => {
+      const [width, height] = [860, 220];
+      const series = [];
+      entities.forEach((id) => {
         const { attributes = {}, state } = this.hass?.states?.[id] ?? {};
-        return Number(attributes.current_temperature ?? state) || 19.5 + i;
+        const now = Number(attributes.current_temperature ?? state) || 20;
+        const name = attributes.friendly_name || id;
+        const valve = id.startsWith("climate.");
+        const made = this.hass?.history?.[id] ?? dayHistory(now, valve);
+        // One colour per series, in order, as HA does.
+        const color = () => colors[series.length % colors.length];
+        series.push({
+          color: color(),
+          name: `${name} current temperature`,
+          values: lastHours(made.current, hours),
+        });
+        if (made.target && id.startsWith("climate.")) {
+          series.push({
+            color: color(),
+            name: `${name} target temperature`,
+            values: lastHours(made.target, hours),
+            step: true,
+          });
+        }
       });
-      const low = 2 * Math.floor((Math.min(...values) - 1) / 2);
-      const high = 2 * Math.ceil((Math.max(...values) + 1) / 2);
+      // The axis follows the values, in steps of 2 °C.
+      const all = series.flatMap((s) => s.values);
+      const low = 2 * Math.floor((Math.min(...all) - 1) / 2);
+      const high = 2 * Math.ceil((Math.max(...all) + 0.5) / 2);
       const y = (t) => height - ((t - low) / (high - low)) * height;
+      const points = ({ values, step }) =>
+        values
+          .flatMap((t, k) => {
+            const x = (k / (values.length - 1)) * width;
+            const before = step && k ? values[k - 1] : t;
+            return [`${x},${y(before)}`, `${x},${y(t)}`];
+          })
+          .join(" ");
       const ticks = [];
       for (let t = low; t <= high; t += 2) ticks.push(t);
-      const series = entities.map((id, i) => {
-        const { attributes = {}, state } = this.hass?.states?.[id] ?? {};
-        const now = values[i];
-        const points = Array.from({ length: 49 }, (_, k) => {
-          const t = now + Math.sin((k - 48) / 5 + i * 0.6) * 0.9;
-          return `${(k / 48) * width},${y(t).toFixed(1)}`;
-        });
-        return {
-          color: colors[i % colors.length],
-          name: attributes.friendly_name || id,
-          points: points.join(" "),
-        };
-      });
       const grid = ticks
         .map(
           (t) => `<line x1="0" x2="${width}" y1="${y(t)}" y2="${y(t)}"
@@ -563,19 +642,26 @@ customElements.define(
             <text x="-6" y="${y(t) + 4}" text-anchor="end">${t}°</text>`,
         )
         .join("");
+      // Targets under the readings.
+      const lines = [...series]
+        .sort((a, b) => Number(!a.step) - Number(!b.step))
+        .map((s) => {
+          const line = points(s);
+          const area = s.step
+            ? `<polygon points="0,${height} ${line} ${width},${height}"
+                fill="${s.color}" fill-opacity="0.25" />`
+            : "";
+          return `${area}<polyline points="${line}" fill="none"
+            stroke="${s.color}" stroke-width="1.5" />`;
+        })
+        .join("");
       this.shadowRoot.innerHTML = `
         <div style="color:var(--secondary-text-color);font-size:12px">
           <svg viewBox="-32 -6 ${width + 32} ${height + 24}" width="100%"
             fill="currentColor">
             ${grid}
-            ${series
-              .map(
-                (s) => `<polyline points="${s.points}" fill="none"
-                  stroke="${s.color}" stroke-width="2" />`,
-              )
-              .join("")}
-            <text x="0" y="${height + 16}">-${hours} h</text>
-            <text x="${width}" y="${height + 16}" text-anchor="end">now</text>
+            ${timeAxis(hours, width, height)}
+            ${lines}
           </svg>
           ${series
             .map(

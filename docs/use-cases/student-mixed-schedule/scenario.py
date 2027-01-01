@@ -142,7 +142,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Bedroom TRV",
-                    "current_temperature": 20.1,
+                    "current_temperature": 19.6,
                     "temperature": 20,
                 },
             },
@@ -150,7 +150,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Living Room TRV",
-                    "current_temperature": 20.7,
+                    "current_temperature": 19.5,
                     "temperature": 20,
                 },
             },

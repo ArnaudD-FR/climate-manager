@@ -45,8 +45,8 @@ def _week(weekday, weekend):
 _AWAY = {
     "person.marc": {"state": "not_home"},
     "device_tracker.marc_phone": {"state": "not_home"},
-    "climate.bedroom_trv": {"attributes": {"current_temperature": 17.6}},
-    "climate.living_room_trv": {"attributes": {"current_temperature": 18.0}},
+    "climate.bedroom_trv": {"attributes": {"current_temperature": 16.2}},
+    "climate.living_room_trv": {"attributes": {"current_temperature": 16.3}},
 }
 
 SCENARIO = {
@@ -124,7 +124,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Bedroom TRV",
-                    "current_temperature": 19.2,
+                    "current_temperature": 19.8,
                     "temperature": 20,
                 },
             },
@@ -132,7 +132,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Living Room TRV",
-                    "current_temperature": 20.5,
+                    "current_temperature": 20.3,
                     "temperature": 20,
                 },
             },

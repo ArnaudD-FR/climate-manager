@@ -78,7 +78,7 @@ SCENARIO = {
                 **_trvs(
                     {
                         "bedroom": 16.7,
-                        "bathroom": 16.2,
+                        "bathroom": 16.7,
                     }
                 ),
                 "switch.boiler": _boiler("off"),
@@ -116,8 +116,8 @@ SCENARIO = {
         "states": {
             **_trvs(
                 {
-                    "bedroom": 17.9,
-                    "bathroom": 17.5,
+                    "bedroom": 18.6,
+                    "bathroom": 18.5,
                 }
             ),
             "switch.boiler": _boiler("on"),

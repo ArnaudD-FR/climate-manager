@@ -55,7 +55,7 @@ _EMMA_WE = [
 # the schedule) vs. at work midday (rooms set back to Reduced). The coordinator
 # computes each result — the away TRV temperatures below are cosmetic only.
 _AWAY_TRVS = {
-    "climate.living_room_trv": {"attributes": {"current_temperature": 18.2}},
+    "climate.living_room_trv": {"attributes": {"current_temperature": 17.7}},
     "climate.bedroom_trv": {"attributes": {"current_temperature": 17.9}},
     "person.emma": {"state": "not_home"},
 }
@@ -143,7 +143,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Bedroom TRV",
-                    "current_temperature": 19.8,
+                    "current_temperature": 20.2,
                     "temperature": 20,
                 },
             },

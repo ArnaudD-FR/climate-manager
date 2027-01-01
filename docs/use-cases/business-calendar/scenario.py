@@ -46,7 +46,7 @@ def _week(weekday, weekend):
 _AWAY = {
     "person.noah": {"state": "not_home"},
     "climate.home_office_trv": {"attributes": {"current_temperature": 19.6}},
-    "climate.living_room_trv": {"attributes": {"current_temperature": 18.7}},
+    "climate.living_room_trv": {"attributes": {"current_temperature": 19.6}},
 }
 
 SCENARIO = {
@@ -137,7 +137,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Home Office TRV",
-                    "current_temperature": 21.8,
+                    "current_temperature": 20.1,
                     "temperature": 22,
                 },
             },

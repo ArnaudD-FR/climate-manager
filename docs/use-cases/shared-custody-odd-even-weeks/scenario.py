@@ -91,7 +91,7 @@ _SCHEDULE_EVEN = {
 # she is in class and the room sets back to Reduced.
 _AWAY = {
     "person.sofia": {"state": "not_home"},
-    "climate.child_bedroom_trv": {"attributes": {"current_temperature": 17.7}},
+    "climate.child_bedroom_trv": {"attributes": {"current_temperature": 18.3}},
 }
 
 
@@ -186,7 +186,7 @@ SCENARIO = {
                 "state": "heat",
                 "attributes": {
                     "friendly_name": "Child's Bedroom TRV",
-                    "current_temperature": 18.8,
+                    "current_temperature": 19.8,
                     "temperature": 20,
                 },
             },
