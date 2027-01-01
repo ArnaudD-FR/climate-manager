@@ -43,6 +43,7 @@ import { loadHaElements } from "./ha-elements.js";
 import { navigateTo } from "./ha-nav.js";
 import { buildPath, parseRoute } from "./panel-route.js";
 import type { PanelRoute, PanelView } from "./panel-route.js";
+import iconUrl from "../../docs/icon.svg?inline";
 import type { Hass, ClimateConfig, StatusPayload } from "./types.js";
 import { getZoneColor } from "./types.js";
 
@@ -92,6 +93,12 @@ export class ClimateManagerPanel extends LitElement {
       background: var(--primary-background-color);
       min-height: 100%;
       font-family: var(--mdc-typography-body1-font-family, Roboto, sans-serif);
+    }
+
+    .header-icon {
+      width: 28px;
+      height: 28px;
+      margin-right: 10px;
     }
 
     .panel-header {
@@ -528,6 +535,7 @@ export class ClimateManagerPanel extends LitElement {
                 <ha-icon icon="mdi:menu"></ha-icon>
               </ha-icon-button>`
             : ""}
+          <img class="header-icon" src=${iconUrl} alt="" />
           Climate Manager
         </div>
         ${this._renderWsError()}
@@ -548,6 +556,7 @@ export class ClimateManagerPanel extends LitElement {
               <ha-icon icon="mdi:menu"></ha-icon>
             </ha-icon-button>`
           : ""}
+        <img class="header-icon" src=${iconUrl} alt="" />
         Climate Manager
       </div>
 
