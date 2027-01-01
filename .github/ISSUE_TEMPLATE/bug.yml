@@ -1,0 +1,52 @@
+name: Bug report
+description: Something does not behave as the documentation says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Issues are public: remove names, addresses and calendar content from
+        what you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: Say which room and zone mode, and at what time it happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce it
+  - type: input
+    id: version
+    attributes:
+      label: Climate Manager version
+    validations:
+      required: true
+  - type: input
+    id: ha
+    attributes:
+      label: Home Assistant version
+    validations:
+      required: true
+  - type: input
+    id: valve
+    attributes:
+      label: Valve model and the integration that provides it
+      placeholder: Tado X, through Matter
+    validations:
+      required: true
+  - type: textarea
+    id: attributes
+    attributes:
+      label: Attributes of the valve's climate entity
+      description: Developer tools → States, pick the entity.
+      render: yaml
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >
+        Settings → System → Logs, lines about climate_manager.
+      render: text

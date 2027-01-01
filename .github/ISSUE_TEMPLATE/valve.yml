@@ -1,0 +1,42 @@
+name: Valve report
+description: Tell whether your valves work, or not, with Climate Manager
+title: "Valve: "
+labels: [valve]
+body:
+  - type: input
+    id: valve
+    attributes:
+      label: Valve model
+    validations:
+      required: true
+  - type: input
+    id: integration
+    attributes:
+      label: Integration that provides it
+      placeholder: Zigbee2MQTT, ZHA, Matter, Z-Wave…
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - It works
+        - It works in part
+        - It does not work
+    validations:
+      required: true
+  - type: textarea
+    id: attributes
+    attributes:
+      label: Attributes of the climate entity
+      description: Developer tools → States, pick the entity.
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: What you noticed
+      description: >
+        Setpoints applied, Off zone, boiler demand, manual changes on the valve…
