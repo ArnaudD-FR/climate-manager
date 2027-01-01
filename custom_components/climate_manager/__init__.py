@@ -82,6 +82,8 @@ PLATFORMS: list[Platform] = [
 #                       (RESEARCH Pitfall 2 — mismatch causes blank panel).
 PANEL_URL = "/climate_manager_panel"
 PANEL_COMPONENT_NAME = "climate-manager-panel"
+ICON_URL = "/climate_manager_icon.js"
+ICON_PATH = Path(__file__).parent / "sidebar_icon.js"
 
 
 @dataclass
@@ -242,12 +244,18 @@ async def async_setup_entry(
     # Append ?v=<hash of panel.js> to bust the browser cache on every build:
     # the manifest version does not change between deploys of a milestone.
     _ver = await hass.async_add_executor_job(_panel_hash, www_path)
+    # The sidebar icon is needed on every page, not only on the panel.
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(ICON_URL, str(ICON_PATH), False)]
+    )
+    frontend.add_extra_js_url(hass, ICON_URL)
+    entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, ICON_URL))
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=DOMAIN,
         webcomponent_name=PANEL_COMPONENT_NAME,
         sidebar_title="Climate Manager",
-        sidebar_icon="mdi:home-thermometer",
+        sidebar_icon="climate_manager:logo",
         module_url=f"{PANEL_URL}/panel.js?v={_ver}",
         embed_iframe=False,
         require_admin=False,

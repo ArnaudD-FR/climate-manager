@@ -20,6 +20,8 @@ from custom_components.climate_manager.const import DEFAULT_CONFIG, DOMAIN
 from custom_components.climate_manager import (
     ClimateManagerData,
     ClimateManagerCoordinator,
+    ICON_PATH,
+    ICON_URL,
 )
 
 
@@ -222,3 +224,19 @@ async def test_auto_detect_on_registry_change_additive(hass):
     assert "climate.existing" in mappings
     assert mappings["climate.existing"] == ["climate.manual"]
     assert tado_climate.entity_id in mappings
+
+
+async def test_sidebar_icon_is_loaded_while_the_entry_is(hass):
+    """The sidebar icon module is on every page until the entry unloads."""
+    from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
+
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert ICON_PATH.is_file()
+    assert ICON_URL in hass.data[DATA_EXTRA_MODULE_URL].urls
+
+    await hass.config_entries.async_unload(entry.entry_id)
+    assert ICON_URL not in hass.data[DATA_EXTRA_MODULE_URL].urls

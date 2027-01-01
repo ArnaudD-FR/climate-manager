@@ -62,24 +62,25 @@ table that follows gives the modules and role behind each of them.
        alt="C4 components of the integration">
 </picture>
 
-| Module                           | Role                                                |
-| -------------------------------- | --------------------------------------------------- |
-| `__init__.py`                    | Setup and unload, scheduler, listeners, panel       |
-| `coordinator.py`                 | Builds the domain objects and runs each evaluation  |
-| `config_manager.py`              | The only writer of the configuration                |
-| `eval_context.py`                | What one evaluation shares: time, caches            |
-| `zone.py`, `room.py`, `trv.py`   | Zones, rooms and their valves                       |
-| `person.py`, `calendars.py`      | Presence modes and named calendars                  |
-| `schedule.py`                    | Pure schedule and presence rules, no Home Assistant |
-| `preheat.py`                     | Learned heating rate and its store                  |
-| `boiler.py`                      | Boiler demand and switching                         |
-| `alignment.py`                   | Keeps valve offsets aligned with the room sensors   |
-| `vendors/`                       | Everything specific to a brand                      |
-| `discovery.py`                   | Rooms, valves, persons and sensors from registries  |
-| `storage.py`, `const.py`         | Configuration, its defaults and migrations          |
-| `websocket.py`                   | Commands used by the panel                          |
-| `entity.py` and platform modules | `select`, `sensor` and `binary_sensor` entities     |
-| `config_flow.py`                 | Initial setup                                       |
+| Module                           | Role                                                         |
+| -------------------------------- | ------------------------------------------------------------ |
+| `__init__.py`                    | Setup and unload, scheduler, listeners, panel                |
+| `sidebar_icon.js`                | The one-colour icon of the sidebar, loaded by Home Assistant |
+| `coordinator.py`                 | Builds the domain objects and runs each evaluation           |
+| `config_manager.py`              | The only writer of the configuration                         |
+| `eval_context.py`                | What one evaluation shares: time, caches                     |
+| `zone.py`, `room.py`, `trv.py`   | Zones, rooms and their valves                                |
+| `person.py`, `calendars.py`      | Presence modes and named calendars                           |
+| `schedule.py`                    | Pure schedule and presence rules, no Home Assistant          |
+| `preheat.py`                     | Learned heating rate and its store                           |
+| `boiler.py`                      | Boiler demand and switching                                  |
+| `alignment.py`                   | Keeps valve offsets aligned with the room sensors            |
+| `vendors/`                       | Everything specific to a brand                               |
+| `discovery.py`                   | Rooms, valves, persons and sensors from registries           |
+| `storage.py`, `const.py`         | Configuration, its defaults and migrations                   |
+| `websocket.py`                   | Commands used by the panel                                   |
+| `entity.py` and platform modules | `select`, `sensor` and `binary_sensor` entities              |
+| `config_flow.py`                 | Initial setup                                                |
 
 Runtime state lives on `entry.runtime_data`, never in `hass.data`.
 
