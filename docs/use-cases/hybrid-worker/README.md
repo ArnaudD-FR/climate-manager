@@ -22,9 +22,6 @@ calendar…**:
        alt="A timetable with two calendars">
 </picture>
 
-For the day off, add a **Presence** period for Maya on the **Overview**, under
-**Presence & absence periods**.
-
 ## Result
 
 On an office day at 13:00, between two meetings, Maya still counts as away:
@@ -36,7 +33,11 @@ On an office day at 13:00, between two meetings, Maya still counts as away:
        alt="Rooms, Reduced">
 </picture>
 
-On the day off, with the same meetings in the calendar, the day off period wins:
+## A day off
+
+Add a **Presence** period for Maya on the **Overview**, under **Presence &
+absence periods**. With the same meetings in the calendar, the day off period
+wins:
 
 <picture>
   <source media="(prefers-color-scheme: dark)"
