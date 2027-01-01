@@ -586,41 +586,36 @@ that regenerates its screenshots via `make screenshots`.
 
 ## Comparison with similar integrations
 
-Climate Manager covers the full loop from scheduling and presence to TRV control
-in one cohesive system. The table below positions it against the most common
-alternatives.
+These projects solve different parts of the heating problem. Checked against
+their documentation in January 2027; corrections are welcome. "—" means nothing
+was found there, "Plugin" and "Blueprint" that a separate add-on provides it.
 
-| Feature                                  | Climate Manager                       | [Better Thermostat][bt] | [Versatile Thermostat][vt] | [Generic Thermostat][gt] | [Schedy][sc]      |
-| ---------------------------------------- | ------------------------------------- | ----------------------- | -------------------------- | ------------------------ | ----------------- |
-| Zone-based weekly time programs          | Yes                                   | No                      | No                         | No                       | Custom rules      |
-| Per-room zone assignment                 | Yes                                   | No                      | No                         | No                       | No                |
-| Person presence tracking                 | Scheduled, HA home tracking, calendar | No                      | Via plugins                | No                       | Via rules         |
-| Calendar presence (HA `calendar.*`)      | Yes                                   | No                      | No                         | No                       | No                |
-| Even/odd week schedules                  | Yes                                   | No                      | No                         | No                       | No                |
-| Predictive pre-heat with learned inertia | Yes                                   | No                      | No                         | No                       | No                |
-| TRV offset aligned on a room sensor      | Yes                                   | Yes (MPC/PID/TPI)       | Yes (TPI)                  | No                       | No                |
-| Dedicated dashboard (no YAML)            | Yes                                   | No (YAML + automations) | Partial                    | No (YAML)                | No (YAML)         |
-| Works with any `climate` entity          | Yes                                   | Specific TRV models     | Yes                        | No (switches only)       | Yes               |
-| Installation                             | HACS / manual                         | HACS                    | HACS                       | Built-in HA              | AppDaemon package |
+| Feature                          | Climate Manager                                             | [Better Thermostat][bt]    | [Versatile Thermostat][vt]         | [Generic Thermostat][gt] | [Schedy][sc]                  |
+| -------------------------------- | ----------------------------------------------------------- | -------------------------- | ---------------------------------- | ------------------------ | ----------------------------- |
+| Weekly programs                  | Built in, per zone                                          | Blueprint                  | Plugin                             | —                        | Built in (YAML)               |
+| Rooms grouped into zones         | Built in                                                    | —                          | Central control of all thermostats | —                        | Schedules per room            |
+| Person presence                  | Timetables, HA home tracking, calendars                     | Blueprint (away preset)    | Built in (presence sensor)         | —                        | Your own expressions          |
+| Calendar presence (`calendar.*`) | Built in                                                    | —                          | —                                  | —                        | —                             |
+| Even / odd week timetables       | Built in                                                    | —                          | —                                  | —                        | —                             |
+| Pre-heat that learns the room    | Built in                                                    | —                          | Plugin                             | —                        | —                             |
+| Room sensor corrects the valve   | Offset, Tado X only                                         | Built in, its core purpose | Built in (self-regulation)         | —                        | —                             |
+| Central boiler                   | Built in                                                    | Your own automation        | Built in                           | —                        | —                             |
+| Drives                           | TRVs meeting [these requirements](#thermostat-requirements) | TRVs, with a room sensor   | Switches, thermostats, valves      | One switch               | Thermostats, switches, others |
+| Set up in                        | One dashboard panel                                         | UI, blueprints             | UI, dashboard plugins              | UI or YAML               | YAML                          |
+| Installation                     | HACS custom repository, manual                              | HACS                       | HACS                               | Built into HA            | AppDaemon app                 |
 
-**[Better Thermostat][bt]** focuses on per-TRV calibration algorithms (MPC, PID,
-TPI) and fixing the imprecise temperature readings common on radiator-mounted
-sensors. It has no scheduling engine of its own: time programs and presence
-logic must be added through separate automations.
-
-**[Versatile Thermostat][vt]** is a feature-rich per-room virtual thermostat
-with TPI control, motion and window detection, and preset management. Each
-instance controls one room independently. Multi-room coordination and zone-level
-scheduling require additional configuration outside the integration.
-
-**[Generic Thermostat][gt]** is the built-in HA baseline: a simple on/off
-controller for a switch-backed heater. No TRV support, no scheduling, no
-presence. It is the starting point many users outgrow.
-
-**[Schedy][sc]** (hass-apps) is a general-purpose scheduler that can drive any
-actor, including climate entities. It is highly flexible through inline Python
-rules but requires AppDaemon, YAML configuration, and manual rule authoring for
-every room and condition.
+- **Choose [Better Thermostat][bt]** if your main problem is a valve that
+  measures badly: it calibrates many kinds of TRVs on a room sensor, with
+  several control algorithms. Programs and presence come from blueprints.
+- **Choose [Versatile Thermostat][vt]** if you want fine control of each heater
+  (TPI, window and motion detection, switches as well as valves) and are happy
+  to add plugins.
+- **Choose [Generic Thermostat][gt]** if you only need to switch one heater on
+  and off around a temperature.
+- **Choose [Schedy][sc]** if you want to write your own scheduling rules. Its
+  author has put it in maintenance-only mode.
+- **Choose Climate Manager** if you want one place to describe how the household
+  lives (rooms, weeks, who is there) and to have valves and boiler follow it.
 
 [bt]: https://github.com/KartoffelToby/better_thermostat
 [vt]: https://github.com/jmcollin78/versatile_thermostat
