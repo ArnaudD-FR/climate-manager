@@ -226,7 +226,7 @@ def _short_name(entity_id: str) -> str:
 class TRV:
     """One physical TRV push unit (D-07).
 
-    Owns entity_id, platform, last_pushed and last_slot.  Encapsulates the
+    Owns entity_id, last_pushed and last_slot.  Encapsulates the
     anti-flap guard and D-03 manual-override hold that previously lived in
     coordinator _push_if_changed.  Emits an INFO push log on every setpoint
     sent (D-11) but never on repeated identical setpoints (D-10).
@@ -237,12 +237,9 @@ class TRV:
     stall the other rooms.
     """
 
-    def __init__(
-        self, hass: HomeAssistant, entity_id: str, platform: str | None
-    ) -> None:
+    def __init__(self, hass: HomeAssistant, entity_id: str) -> None:
         self._hass = hass
         self.entity_id = entity_id
-        self.platform = platform
         self.last_pushed: float | str | None = None
         # Period (slot) of the last successful push. The D-03 hold and the
         # D-10 anti-spam only apply while the slot is unchanged.
@@ -447,16 +444,6 @@ class TRVGroup:
         The paired frozenset (T-16-06) prevents double-pushing a Matter
         entity that is already covered by its paired entity.
         """
-        from homeassistant.helpers import (  # noqa: PLC0415
-            entity_registry as er,
-        )
-
-        entity_reg = er.async_get(hass)
-
-        def _platform(entity_id: str) -> str | None:
-            reg = entity_reg.async_get(entity_id)
-            return reg.platform if reg is not None else None
-
         paired: frozenset[str] = frozenset(
             eid for eids in matter_mappings.values() for eid in eids
         )
@@ -471,9 +458,9 @@ class TRVGroup:
             mapped = matter_mappings.get(entity_id)
             if mapped:
                 for m_eid in mapped:
-                    trvs.append(TRV(hass, m_eid, _platform(m_eid)))
+                    trvs.append(TRV(hass, m_eid))
             elif entity_id not in paired:
-                trvs.append(TRV(hass, entity_id, _platform(entity_id)))
+                trvs.append(TRV(hass, entity_id))
 
         return cls(trvs, room_name, zone_name)
 

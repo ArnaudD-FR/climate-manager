@@ -266,7 +266,7 @@ async def test_set_trv_off_skips_unavailable_entity(hass):
 # ---------------------------------------------------------------------------
 # Tests 17-26: TRV class (plan 16-03, D-07/D-10/D-11)
 #
-# TRV(hass, entity_id, platform) owns last_pushed and the anti-flap guard.
+# TRV(hass, entity_id) owns last_pushed and the anti-flap guard.
 # push_temperature emits an INFO push log only when a setpoint is sent.
 # push_off uses "off" sentinel anti-flap.
 # ---------------------------------------------------------------------------
@@ -284,7 +284,7 @@ async def test_trv_push_temperature_first_call_pushes_and_logs(hass, caplog):
     temp_calls = async_mock_service(hass, "climate", "set_temperature")
 
     ctx = MagicMock()
-    trv = TRV(hass, CLIMATE_ENTITY, "generic")
+    trv = TRV(hass, CLIMATE_ENTITY)
 
     import logging
 
@@ -327,7 +327,7 @@ async def test_trv_push_temperature_repeat_same_setpoint_no_push_no_log(
     temp_calls = async_mock_service(hass, "climate", "set_temperature")
 
     ctx = MagicMock()
-    trv = TRV(hass, CLIMATE_ENTITY, "generic")
+    trv = TRV(hass, CLIMATE_ENTITY)
     trv.last_pushed = 20.0  # Simulate prior push
     trv.last_slot = "normal"
 
@@ -362,7 +362,7 @@ async def test_trv_push_temperature_manual_override_hold(hass):
     temp_calls = async_mock_service(hass, "climate", "set_temperature")
 
     ctx = MagicMock()
-    trv = TRV(hass, CLIMATE_ENTITY, "generic")
+    trv = TRV(hass, CLIMATE_ENTITY)
     trv.last_pushed = 20.0  # We last pushed 20.0
     trv.last_slot = "normal"
 
@@ -383,7 +383,7 @@ async def test_trv_push_temperature_skips_unavailable(hass):
     temp_calls = async_mock_service(hass, "climate", "set_temperature")
 
     ctx = MagicMock()
-    trv = TRV(hass, CLIMATE_ENTITY, "generic")
+    trv = TRV(hass, CLIMATE_ENTITY)
 
     await trv.push_temperature(
         20.0,
@@ -401,7 +401,7 @@ async def test_trv_push_temperature_skips_missing_entity(hass):
     temp_calls = async_mock_service(hass, "climate", "set_temperature")
 
     ctx = MagicMock()
-    trv = TRV(hass, "climate.nonexistent", "generic")
+    trv = TRV(hass, "climate.nonexistent")
 
     await trv.push_temperature(
         20.0,
@@ -426,7 +426,7 @@ async def test_trv_push_temperature_startup_fires(hass, caplog):
     temp_calls = async_mock_service(hass, "climate", "set_temperature")
 
     ctx = MagicMock()
-    trv = TRV(hass, CLIMATE_ENTITY, "generic")
+    trv = TRV(hass, CLIMATE_ENTITY)
     # last_pushed is None (default) — startup state
 
     import logging
@@ -464,7 +464,7 @@ async def test_trv_push_off_anti_flap(hass):
     async_mock_service(hass, "climate", "set_temperature")
 
     ctx = MagicMock()
-    trv = TRV(hass, CLIMATE_ENTITY, "generic")
+    trv = TRV(hass, CLIMATE_ENTITY)
 
     await trv.push_off(7.0, ctx)
     first_hvac_count = len(hvac_calls)
@@ -483,7 +483,7 @@ async def test_trv_push_off_never_raises(hass):
     Verified by calling push_off on a missing entity — must not raise.
     """
     ctx = MagicMock()
-    trv = TRV(hass, "climate.gone", "generic")
+    trv = TRV(hass, "climate.gone")
     await trv.push_off(7.0, ctx)  # Must not raise
 
 
@@ -545,33 +545,12 @@ async def test_trvgroup_assembly_matter_dedup(hass):
     matter_mappings: {tado_x_entity: [matter_entity]}
     Expected: one TRV (matter_entity), not two.
     """
-    from homeassistant.helpers import entity_registry as er
-
-    # Register entities in HA entity registry
-    entity_reg = er.async_get(hass)
-
     tado_entity = "climate.tado_room"
     matter_entity = "climate.matter_room"
 
     # Set states so entities exist
     hass.states.async_set(tado_entity, "heat", {"temperature": 20.0})
     hass.states.async_set(matter_entity, "heat", {"temperature": 20.0})
-
-    # Mock entity registry to return platform info
-    tado_entry = MagicMock()
-    tado_entry.platform = "tado_x"
-
-    matter_entry = MagicMock()
-    matter_entry.platform = "matter"
-
-    def mock_async_get(eid):
-        if eid == tado_entity:
-            return tado_entry
-        if eid == matter_entity:
-            return matter_entry
-        return None
-
-    entity_reg.async_get = mock_async_get
 
     matter_mappings = {tado_entity: [matter_entity]}
     entity_ids = [tado_entity, matter_entity]
@@ -594,18 +573,8 @@ async def test_trvgroup_assembly_no_dedup_for_standalone_matter(hass):
     """Test 28: TRVGroup assembly includes standalone Matter entity (not in
     any tado_x mapping) as its own TRV push target.
     """
-    from homeassistant.helpers import entity_registry as er
-
-    entity_reg = er.async_get(hass)
-
     standalone_matter = "climate.standalone_matter"
     hass.states.async_set(standalone_matter, "heat", {"temperature": 20.0})
-
-    matter_entry = MagicMock()
-    matter_entry.platform = "matter"
-    entity_reg.async_get = lambda eid: (
-        matter_entry if eid == standalone_matter else None
-    )
 
     group = TRVGroup.from_room_config(
         hass=hass,
@@ -626,10 +595,6 @@ async def test_trvgroup_assembly_excludes_boiler(hass):
     is_trv_entity returns False — from_room_config must skip it instead of
     building a TRV that would fail every push cycle.
     """
-    from homeassistant.helpers import entity_registry as er
-
-    entity_reg = er.async_get(hass)
-
     trv_entity = "climate.living_trv"
     boiler_entity = "climate.e3_vitodens_200_0821_heating"
 
@@ -638,10 +603,6 @@ async def test_trvgroup_assembly_excludes_boiler(hass):
     hass.states.async_set(
         boiler_entity, "heat", {"temperature": 50.0, "max_temp": 60.0}
     )
-
-    trv_entry = MagicMock()
-    trv_entry.platform = "generic_thermostat"
-    entity_reg.async_get = lambda eid: trv_entry if eid == trv_entity else None
 
     group = TRVGroup.from_room_config(
         hass=hass,
@@ -694,7 +655,7 @@ def _off_capable(hass):
         "heat",
         {"hvac_modes": ["heat", "off"], "temperature": 19.0},
     )
-    return TRV(hass, CLIMATE_ENTITY, "generic")
+    return TRV(hass, CLIMATE_ENTITY)
 
 
 def _raising(error):
