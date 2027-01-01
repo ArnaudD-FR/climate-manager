@@ -67,7 +67,7 @@ offset. This module owns the brand-neutral part:
 - the new offset accumulates on the last one written (persisted), or on
   the one the vendor reports when none was written yet, clamped to ±_OFFSET_CLAMP; nothing is
   written when it does not change (at the clamp). Once a write is older
-  than _REPORT_LAG, an offset the vendor reports otherwise wins (changed
+  than the vendor's report_lag, an offset the vendor reports otherwise wins (changed
   in the vendor app, or a write that never landed): it becomes the base
   and the TRV readings start over;
 - one INFO "align |" log per offset written.
@@ -154,10 +154,6 @@ _SATURATED_MARGIN = 1.0
 # office every morning from 2026-11-23, room within ±0.2 °C of the setpoint).
 # A TRV that modulates reads within 0.3 °C of its setpoint.
 _REGULATING_MARGIN = 0.3
-# How late the vendor may report an offset just written (Tado X: at its
-# next cloud poll, every 10 min here). Past it, a different reported
-# offset was changed elsewhere, or the write never landed.
-_REPORT_LAG = timedelta(minutes=30)
 # After a write, a correction in the same direction, or from a window
 # that is only parallel, waits this long: the TRV is back at its setpoint
 # within minutes of a new offset, the room takes hours to follow. Two
@@ -442,13 +438,16 @@ class SensorAligner:
 
     def _follow_reported(self, target: AlignmentTarget, now: datetime) -> None:
         """Take the offset the vendor reports when it differs from the one
-        written more than _REPORT_LAG ago: changed in the vendor app, or a
-        write that never landed. The TRV readings start over with it."""
+        written more than its report_lag ago: changed in the vendor app, or
+        a write that never landed. The TRV readings start over with it."""
         written = self.last_offset.get(target.key)
         if written is None:
             return
         changed = self.last_changed.get(target.key)
-        if changed and now - datetime.fromisoformat(changed) < _REPORT_LAG:
+        if (
+            changed
+            and now - datetime.fromisoformat(changed) < target.vendor.report_lag
+        ):
             return
         reported = target.vendor.read_offset(self._hass, target)
         if reported is None or abs(reported - written) < 0.05:

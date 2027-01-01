@@ -13,6 +13,8 @@ readings). A Matter device carries the valve serial as its
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
@@ -33,6 +35,8 @@ class TadoX(TRVVendor):
     platform = _DOMAIN
     accessory_models = frozenset({_VALVE_MODEL})
     pairable = True
+    # Offsets are read back at the next cloud poll (every 10 min here).
+    report_lag = timedelta(minutes=30)
 
     def alignment_targets(
         self,

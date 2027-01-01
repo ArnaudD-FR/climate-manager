@@ -13,6 +13,7 @@ aligned, a boiler without one is only switched.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -82,6 +83,10 @@ class TRVVendor(Vendor):
     accessory_models: frozenset[str] = frozenset()
     # True when the vendor's entities can be paired with Matter entities.
     pairable: bool = False
+    # How late an offset just written may be reported. Past it, a
+    # different reported offset was changed elsewhere, or the write never
+    # landed.
+    report_lag: timedelta = timedelta(0)
 
     def alignment_targets(
         self,

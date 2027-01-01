@@ -35,6 +35,8 @@ class FakeVendor(TRVVendor):
     """Aligns every room entity; remembers the offsets written."""
 
     label = "Fake"
+    # Reports a write late, like a cloud-polled brand.
+    report_lag = timedelta(minutes=30)
 
     def __init__(self, reported=None):
         self.reported = reported

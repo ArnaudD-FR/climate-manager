@@ -288,7 +288,7 @@ The core drives standard `climate` entities and never names a brand. What a
 brand needs lives in `vendors/`:
 
 - a **valve vendor** (`TRVVendor`) can declare which offsets to align, read and
-  write them, and suggest Matter pairings;
+  write them, say how late a write may be reported, and suggest Matter pairings;
 - a **boiler vendor** (`BoilerVendor`) can report temperatures and the heating
   curve, recorded with the pre-heat samples.
 
