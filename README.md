@@ -1,5 +1,10 @@
 # Climate Manager
 
+[![Validate](https://github.com/ArnaudD-FR/climate-manager/actions/workflows/validate.yml/badge.svg)](https://github.com/ArnaudD-FR/climate-manager/actions/workflows/validate.yml)
+[![Tests](https://github.com/ArnaudD-FR/climate-manager/actions/workflows/tests.yml/badge.svg)](https://github.com/ArnaudD-FR/climate-manager/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/ArnaudD-FR/climate-manager)](https://github.com/ArnaudD-FR/climate-manager/releases/latest)
+[![HACS](https://img.shields.io/badge/HACS-custom-41BDF5)](#hacs-recommended)
+
 **Stop turning valves. Start managing your home's climate.**
 
 Climate Manager is a Home Assistant integration that looks after the comfort of
@@ -51,6 +56,7 @@ should feel; Climate Manager takes care of the rest.
 - [Comparison with similar integrations](#comparison-with-similar-integrations)
 - [Requirements](#requirements)
   - [Thermostat requirements](#thermostat-requirements)
+- [How it is built](#how-it-is-built)
 - [Development](#development)
 - [License](#license)
 
@@ -641,6 +647,20 @@ was found there, "Plugin" and "Blueprint" that a separate add-on provides it.
 | `off` mode                       | Optional | An Off zone switches the valve off, else it sets the Frost protection temperature                      |
 | `hvac_action`                    | Optional | Boiler demand from the valve itself; without a recent one, the [0.5 °C rule](#rooms-and-zones) applies |
 | A supported model (Tado X today) | Optional | Sensor alignment, through [exabird/ha-tado-x](https://github.com/exabird/ha-tado-x)                    |
+
+The only valves Climate Manager has been used with so far are **Tado X**. Other
+models meeting the requirements above should work: please
+[report how yours behaves](https://github.com/ArnaudD-FR/climate-manager/issues/new/choose),
+working or not.
+
+---
+
+## How it is built
+
+Climate Manager is developed with the help of an AI assistant (Claude); commits
+it took part in say so. The integration and the panel have automated tests, and
+the author uses it at home. It controls your heating: back up Home Assistant
+before installing or upgrading, and report anything that looks wrong.
 
 ---
 
