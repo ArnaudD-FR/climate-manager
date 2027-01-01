@@ -1,7 +1,8 @@
 # Shared custody: odd and even weeks
 
-Sofia lives here every other week, handed over on Friday at noon. On school days
-her timetable says when she is home.
+Sofia's parents share custody: Sofia spends one week out of two in this home and
+the other week with the other parent. The change happens on Friday at noon. The
+rooms should only be warm when Sofia is here.
 
 ## Set it up
 
