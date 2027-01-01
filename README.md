@@ -662,6 +662,9 @@ it took part in say so. The integration and the panel have automated tests, and
 the author uses it at home. It controls your heating: back up Home Assistant
 before installing or upgrading, and report anything that looks wrong.
 
+The icon was generated with AI and redrawn as a vector image
+([`docs/icon.svg`](docs/icon.svg)).
+
 ---
 
 ## Development
