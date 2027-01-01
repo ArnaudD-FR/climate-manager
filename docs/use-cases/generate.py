@@ -316,6 +316,7 @@ async def _generate_variant(
         "now": variant["now"],
         "variant": variant["id"],
         "open_room": scenario.get("open_room"),
+        "edit_period": scenario.get("edit_period"),
         "caption": variant.get("caption", ""),
         "config": scenario["config"],
         "status": status,

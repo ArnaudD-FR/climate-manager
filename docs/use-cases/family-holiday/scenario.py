@@ -59,6 +59,8 @@ _RETURN_TRVS = {}
 
 SCENARIO = {
     "slug": "family-holiday",
+    # The period shown open in its editor (the "Set it up" capture).
+    "edit_period": "winter-holiday",
     # A house a week at Frost protection warms up slowly (history graph).
     "heating_rate": 0.8,
     "variants": [

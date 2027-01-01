@@ -237,14 +237,35 @@ async function main() {
 
     // Result: Overview (default tab, already active on load). With a boiler,
     // the whole page, so that its card is not cut off.
-    const { config, open_room: openRoom } = JSON.parse(
-      fs.readFileSync(process.env.SCENARIO_JSON, "utf8"),
-    );
+    const {
+      config,
+      open_room: openRoom,
+      edit_period: editPeriod,
+    } = JSON.parse(fs.readFileSync(process.env.SCENARIO_JSON, "utf8"));
     const { boiler: hasBoiler, persons } = config;
     const hasPersons = Object.keys(persons || {}).length > 0;
     if (hasBoiler) await capturePage(out(ovName));
     else await page.screenshot({ path: out(ovName) });
     console.log(`✓ ${ovName}`);
+
+    // Config: the presence & absence periods card, the scenario's edit_period
+    // open in its editor.
+    if (captureConfig && editPeriod) {
+      const card = await page.evaluateHandle((id) => {
+        const host = document.querySelector("#mount climate-manager-panel");
+        const tab = host.shadowRoot.querySelector(
+          "climate-manager-global-settings-tab",
+        );
+        const found = tab.shadowRoot.querySelector(
+          "climate-manager-presence-periods-card",
+        );
+        found._onEdit(found.config.presence_periods.find((p) => p.id === id));
+        return found;
+      }, editPeriod);
+      await page.waitForTimeout(900);
+      await card.screenshot({ path: out("period.png") });
+      console.log("✓ period.png");
+    }
 
     // Result: Rooms tab — one expanded room card: the scenario's open_room,
     // else the first one.

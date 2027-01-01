@@ -9,6 +9,13 @@ On the **Overview**, under **Presence & absence periods**, add an **Absence**
 for everyone, with its **Return** and the **Setback** **Frost protection**. The
 weekly programs stay as they are.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)"
+          srcset="screenshots/dark/period.png">
+  <img src="screenshots/light/period.png"
+       alt="The absence of everyone, with its Return and Setback">
+</picture>
+
 ## Result
 
 During the holiday, every room is held at frost protection:
