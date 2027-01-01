@@ -185,7 +185,7 @@ SCENARIO = {
             "climate.child_bedroom_trv": {
                 "state": "heat",
                 "attributes": {
-                    "friendly_name": "Child's Bedroom TRV",
+                    "friendly_name": "Sofia's Bedroom TRV",
                     "current_temperature": 19.8,
                     "temperature": 20,
                 },
@@ -203,7 +203,7 @@ SCENARIO = {
         "areas": {
             "child_bedroom": {
                 "area_id": "child_bedroom",
-                "name": "Child's Bedroom",
+                "name": "Sofia's Bedroom",
                 "floor_id": "first_floor",
             },
         },
