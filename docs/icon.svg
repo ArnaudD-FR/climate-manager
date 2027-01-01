@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Source of custom_components/climate_manager/brand/icon*.png -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#032148"/>
+      <stop offset="1" stop-color="#021535"/>
+    </linearGradient>
+    <linearGradient id="warm" gradientUnits="userSpaceOnUse"
+                    x1="300" y1="460" x2="700" y2="170">
+      <stop offset="0" stop-color="#fe783b"/>
+      <stop offset="1" stop-color="#ffc32b"/>
+    </linearGradient>
+    <linearGradient id="cool" gradientUnits="userSpaceOnUse"
+                    x1="260" y1="460" x2="360" y2="900">
+      <stop offset="0" stop-color="#24c3fd"/>
+      <stop offset="1" stop-color="#2895fc"/>
+    </linearGradient>
+    <linearGradient id="fresh" gradientUnits="userSpaceOnUse"
+                    x1="150" y1="480" x2="470" y2="890">
+      <stop offset="0" stop-color="#8fe05c"/>
+      <stop offset="1" stop-color="#1eadac"/>
+    </linearGradient>
+    <linearGradient id="fluid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffa91f"/>
+      <stop offset="1" stop-color="#ff8a1f"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1024" height="1024" rx="252" fill="url(#tile)"/>
+
+  <path fill="url(#warm)" d="
+    M478 128 Q513 105 548 128 L748 269 Q773 287 773 315 V391
+    Q773 418 751 433 L662 488 Q640 500 622 488 Q605 477 605 454 V394
+    C605 343 563 302 512 302 C460 302 418 343 418 394 V461
+    Q418 478 403 488 Q385 500 366 488 L278 434 Q256 419 256 393 V312
+    Q256 286 277 271 Z"/>
+
+  <!-- The two lower tiles mirror each other. -->
+  <path fill="url(#cool)" d="
+    M193 459 Q218 445 243 459 L376 542 Q384 548 381 556
+    C373 574 370 592 370 612 C370 680 418 734 480 750
+    Q490 754 490 766 V862 Q490 884 472 897 Q458 908 435 908 H390
+    Q367 908 347 897 L157 788 Q122 767 122 736 V533
+    Q122 506 143 492 Z"/>
+  <path fill="url(#fresh)" transform="matrix(-1 0 0 1 1028 0)" d="
+    M193 459 Q218 445 243 459 L376 542 Q384 548 381 556
+    C373 574 370 592 370 612 C370 680 418 734 480 750
+    Q490 754 490 766 V862 Q490 884 472 897 Q458 908 435 908 H390
+    Q367 908 347 897 L157 788 Q122 767 122 736 V533
+    Q122 506 143 492 Z"/>
+
+  <g fill="#fff">
+    <rect x="456" y="342" width="110" height="250" rx="55"/>
+    <circle cx="511" cy="612" r="102"/>
+  </g>
+  <g fill="url(#fluid)">
+    <rect x="487" y="376" width="48" height="220" rx="24"/>
+    <circle cx="511" cy="612" r="70"/>
+  </g>
+</svg>
