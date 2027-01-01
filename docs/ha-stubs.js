@@ -522,22 +522,48 @@ customElements.define(
 );
 
 /**
- * A day with a night setback, for harnesses without a hass.history. Only a
- * valve wavers around its setpoint: a room sensor reads smoothly.
+ * A day with a night setback (17 °C from 22:30 to 06:30), for harnesses
+ * without a hass.history. A valve heats below its setpoint and, now and then,
+ * to hold it; a room sensor reads a little under the valve.
  */
 const dayHistory = (now, valve) => {
-  const target = Array.from({ length: 145 }, (_, k) =>
-    k > 40 && k < 96 ? 17 : 20,
-  );
-  let temp = 20;
-  const current = target.map((setpoint, k) => {
-    temp += Math.max(setpoint - temp, -0.35) * (setpoint > temp ? 0.25 : 0.06);
-    const holding = valve && Math.abs(temp - setpoint) < 0.2;
-    const offset = valve ? 0 : -0.4;
-    const waver = holding ? Math.sin(k * 1.9) / 7 : offset;
-    return temp + waver + (now - 20 - offset) * (k / 144) ** 8;
+  const end = Date.now();
+  const target = Array.from({ length: 145 }, (_, k) => {
+    const time = new Date(end - (144 - k) * 600000);
+    const hour = time.getHours() + time.getMinutes() / 60;
+    return hour >= 6.5 && hour < 22.5 ? 20 : 17;
   });
-  return { current, target };
+  let temp = 20;
+  const current = target.map((setpoint) => {
+    temp +=
+      setpoint > temp
+        ? Math.min(setpoint - temp, 0.3)
+        : (setpoint - temp) * 0.02;
+    return temp;
+  });
+  // The last rise ends on the value the card shows.
+  const rise = current.length - 1 - target.lastIndexOf(17);
+  const from = current[current.length - 1 - rise];
+  for (let i = 1; i <= rise; i++) {
+    current[current.length - 1 - rise + i] = from + ((now - from) * i) / rise;
+  }
+  const heating = current.map((t, k) =>
+    t < target[k] - 0.1 && (k === 0 || t >= current[k - 1])
+      ? true
+      : Math.abs(t - target[k]) < 0.1 && Math.sin(k * 0.5) > 0.4,
+  );
+  const offset = valve ? 0 : -0.2;
+  return {
+    // A valve holding its setpoint makes the reading waver.
+    current: current.map((t, k) => {
+      const holding =
+        k < current.length - rise && Math.abs(t - target[k]) < 0.1;
+      const waver = holding ? Math.sin(k * 1.9) / (valve ? 8 : 14) : 0;
+      return t + waver + offset * Math.min(1, (current.length - 1 - k) / rise);
+    }),
+    target,
+    heating,
+  };
 };
 
 /**
@@ -642,6 +668,7 @@ customElements.define(
       const colors = ["#4269d0", "#efb118", "#ff725c", "#6cc5b0"];
       const [width, height] = [860, 220];
       const series = [];
+      const areas = [];
       entities.forEach((id) => {
         const { attributes = {}, state } = this.hass?.states?.[id] ?? {};
         const now = Number(attributes.current_temperature ?? state) || 20;
@@ -655,13 +682,18 @@ customElements.define(
           name: `${name} current temperature`,
           values: lastHours(made.current, hours),
         });
-        if (made.target && id.startsWith("climate.")) {
+        if (made.target && valve) {
           series.push({
             color: color(),
             name: `${name} target temperature`,
             values: lastHours(made.target, hours),
             step: true,
           });
+          // As HA does: a shaded area under the temperature while the valve
+          // heats, with no legend entry.
+          const heating = lastHours(made.heating ?? [], hours);
+          const measured = lastHours(made.current, hours);
+          areas.push({ measured, heating });
         }
       });
       // The axis follows the values, in steps of 2 °C.
@@ -686,16 +718,33 @@ customElements.define(
             <text x="-6" y="${y(t) + 4}" text-anchor="end">${t}°</text>`,
         )
         .join("");
+      // One shape per heating run, its top along the temperature line.
+      const heated = areas
+        .map(({ measured, heating }) => {
+          const step = width / (measured.length - 1);
+          const runs = [];
+          for (let k = 0; k < measured.length - 1; k++) {
+            if (!heating[k]) continue;
+            if (!heating[k - 1]) runs.push([k, k + 1]);
+            else runs[runs.length - 1][1] = k + 1;
+          }
+          return runs
+            .map(([from, to]) => {
+              const top = measured
+                .slice(from, to + 1)
+                .map((t, k) => `${(from + k) * step},${y(t)}`)
+                .join(" ");
+              return `<polygon points="${from * step},${height} ${top}
+                ${to * step},${height}" />`;
+            })
+            .join("");
+        })
+        .join("");
       // Targets under the readings.
       const lines = [...series]
         .sort((a, b) => Number(!a.step) - Number(!b.step))
         .map((s) => {
-          const line = points(s);
-          const area = s.step
-            ? `<polygon points="0,${height} ${line} ${width},${height}"
-                fill="${s.color}" fill-opacity="0.25" />`
-            : "";
-          return `${area}<polyline points="${line}" fill="none"
+          return `<polyline points="${points(s)}" fill="none"
             stroke="${s.color}" stroke-width="1.5" />`;
         })
         .join("");
@@ -705,6 +754,8 @@ customElements.define(
             fill="currentColor">
             ${grid}
             ${timeAxis(hours, width, height)}
+            <g fill="var(--state-climate-heat-color, #ff8100)"
+              opacity="0.45">${heated}</g>
             ${lines}
             ${callouts(this.hass?.historyMarks ?? [], hours, width, height)}
           </svg>

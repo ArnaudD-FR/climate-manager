@@ -158,10 +158,18 @@ class _Room:
         self.rate = rate
         self.seed = seed
         self.overshoot = 0.0
+        self.heating = False
 
     def step(self, k: int, setpoint: float) -> float:
         """Advance one history step; return what a sensor would read."""
         hours = _HISTORY_STEP.total_seconds() / 3600
+        self.heating = self.temp < setpoint - 0.05
+        if not self.heating:
+            # Holding a setpoint takes heat now and then.
+            self.heating = (
+                abs(self.temp - setpoint) < 0.15
+                and math.sin(k * 0.5 + self.seed) > 0.4
+            )
         if self.temp < setpoint - 0.05:
             self.temp = min(setpoint, self.temp + self.rate * hours)
             if self.temp == setpoint:
@@ -204,7 +212,9 @@ async def _history(
         e: hass.states.get(e).attributes.get("temperature") for e in entity_ids
     }
     rooms: dict[str, _Room] = {}
-    history = {e: {"current": [], "target": []} for e in entity_ids}
+    history = {
+        e: {"current": [], "target": [], "heating": []} for e in entity_ids
+    }
     rate = scenario.get("heating_rate", _HEATING_RATE)
     normal = scenario["config"]["period_temperatures"]["normal"]
     async with _integration(hass, scenario) as coord:
@@ -235,6 +245,7 @@ async def _history(
                     continue
                 history[entity_id]["current"].append(reading)
                 history[entity_id]["target"].append(sent[entity_id])
+                history[entity_id]["heating"].append(room.heating)
     return history
 
 
@@ -361,6 +372,13 @@ async def _generate_variant(
     for entity_id, series in history.items():
         current = states[entity_id]["attributes"]["current_temperature"]
         series["current"] = _end_on(series["current"], current)
+        # A valve calls for heat in a room well below its setpoint.
+        series["heating"] = [
+            heating or temp < target - 0.5
+            for heating, temp, target in zip(
+                series["heating"], series["current"], series["target"]
+            )
+        ]
     variant_world["history"] = history
     variant_world["history_marks"] = _preheat_marks(scenario, variant, history)
     out = {
@@ -382,7 +400,9 @@ async def _generate_variant(
     )
     out_path = folder / name
     text = json.dumps(out, indent=2, default=str, ensure_ascii=False)
-    text = re.sub(r"\[[\d.,\s]+\]", lambda m: "".join(m[0].split()), text)
+    text = re.sub(
+        r"\[(?:[\d.,\s]|true|false)+\]", lambda m: "".join(m[0].split()), text
+    )
     out_path.write_text(text + "\n")
 
     return out_path

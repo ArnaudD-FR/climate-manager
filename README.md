@@ -453,6 +453,10 @@ reasons, shown on the Overview status line:
 To turn a room off, assign it to a zone whose mode is **Off** (or create a
 dedicated Off zone for it).
 
+Each room card shows its history: the measured temperature, the setpoint and,
+shaded, the times a valve reports that it heats (`hvac_action`). A valve that
+does not report it is shaded whenever it is in heat mode.
+
 <picture>
   <source media="(prefers-color-scheme: dark)"
           srcset="docs/screenshots/dark/rooms.png">

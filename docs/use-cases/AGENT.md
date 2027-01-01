@@ -40,10 +40,10 @@ _harness.html?scenario=<slug>/scenario.json  +  screenshot.js (clock pinned)
   Display-only fields (room display names, humidity) are injected from the
   scenario. The room cards' 24 h history comes from the same coordinator,
   replayed over the past day: its setpoints heat a simulated room whose
-  temperature the valves report back, ending on the scenario's
-  `current_temperature`. Keep that value close to where the simulated day ends:
-  the generator refuses a rise of more than 0.4 °C, or a drop of more than 2.5
-  °C.
+  temperature the valves report back (the graph shades the times a valve heats),
+  ending on the scenario's `current_temperature`. Keep that value close to where
+  the simulated day ends: the generator refuses a rise of more than 0.4 °C, or a
+  drop of more than 2.5 °C.
 - **`_harness.html`** — one generic harness for all use cases. It reads
   `?scenario=<path>` and renders the panel from that JSON. There is no
   per-folder harness.
